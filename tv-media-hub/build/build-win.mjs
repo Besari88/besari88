@@ -122,17 +122,31 @@ fs.writeFileSync(path.join(STAGE, 'ffmpeg.exe'), zlib.gunzipSync(fs.readFileSync
 // 8. Paneli web dhe dokumentet.
 step('Skedarët e panelit');
 fs.cpSync(path.join(ROOT, 'public'), path.join(STAGE, 'public'), { recursive: true });
-fs.writeFileSync(path.join(STAGE, 'LEXO.txt'),
+fs.writeFileSync(path.join(STAGE, 'README.txt'),
 `TV Media Hub ${VERSION}
 
+=== SHQIP ===
 Hape panelin: kliko ikonën "TV Media Hub" në Desktop, ose shko te http://localhost:8080
+Nga celulari: butoni "Celulari" në panel tregon kodin QR (i njëjti WiFi).
 Programi punon në sfond dhe niset vetë me Windows.
 Ndalo: Start Menu → TV Media Hub → "Ndalo TV Media Hub".
+Të dhënat: %LOCALAPPDATA%\\TV Media Hub  (log: tv-media-hub.log)
 
-Videot, fotot dhe lista e TV-ve ruhen në: %LOCALAPPDATA%\\TV Media Hub
-Log-u (për probleme): %LOCALAPPDATA%\\TV Media Hub\\tv-media-hub.log
+=== ENGLISH ===
+Open the panel: click the "TV Media Hub" icon on the Desktop, or go to http://localhost:8080
+From your phone: the "Phone" button in the panel shows a QR code (same Wi-Fi).
+The program runs in the background and starts automatically with Windows.
+Stop: Start Menu → TV Media Hub → "Stop TV Media Hub".
+Data: %LOCALAPPDATA%\\TV Media Hub  (log: tv-media-hub.log)
 
-FFmpeg (https://ffmpeg.org) përdoret për konvertimin e videove, nën licencën GPL.
+=== ITALIANO ===
+Apri il pannello: clicca l'icona "TV Media Hub" sul Desktop, oppure vai su http://localhost:8080
+Dal telefono: il pulsante "Telefono" nel pannello mostra un codice QR (stessa rete Wi-Fi).
+Il programma funziona in background e si avvia automaticamente con Windows.
+Arresta: menu Start → TV Media Hub → "Arresta TV Media Hub".
+Dati: %LOCALAPPDATA%\\TV Media Hub  (log: tv-media-hub.log)
+
+FFmpeg (https://ffmpeg.org) — GPL.
 `.replace(/\n/g, '\r\n'));
 
 // 9. Instaluesi.

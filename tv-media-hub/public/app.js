@@ -1,8 +1,11 @@
 // TV Media Hub — logjika e panelit web.
 const $ = (s) => document.querySelector(s);
+const { t } = window.I18N;
 const state = {
   tvs: [],
   media: [],
+  info: null,
+  settings: null,
   scanning: false,
   filter: 'all',
   selected: new Set(), // TV të zgjedhur për dërgim në grup
@@ -19,13 +22,18 @@ const icons = {
 };
 
 async function api(url, opts = {}) {
+  const json = opts.body && !(opts.body instanceof FormData);
   const res = await fetch(url, {
     ...opts,
-    headers: opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : undefined,
-    body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body,
+    headers: { 'X-Lang': window.I18N.lang, ...(json ? { 'Content-Type': 'application/json' } : {}) },
+    body: json ? JSON.stringify(opts.body) : opts.body,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Gabim ${res.status}`);
+  if (res.status === 401 && data.login) {
+    location.href = '/login.html';
+    throw new Error(t('login.title'));
+  }
+  if (!res.ok) throw new Error(data.error || `${t('status.error')} ${res.status}`);
   return data;
 }
 
@@ -37,37 +45,40 @@ function toast(msg, type = '') {
   setTimeout(() => el.remove(), type === 'err' ? 7000 : 3500);
 }
 
+const phoneUrl = (addr) => `http://${addr}:${state.info?.port || location.port || 8080}`;
+
 // ---------------- TV ----------------
 
 function tvStatus(tv) {
-  if (!tv.online) return { cls: 'err', label: 'Offline', text: 'TV është fikur ose jashtë rrjetit' };
+  if (!tv.online) return { cls: 'err', label: t('status.offline'), text: t('status.offlineText') };
   const pb = tv.playback;
-  if (!pb) return { cls: 'ok', label: 'Online', text: 'Gati' };
-  if (pb.state === 'error') return { cls: 'warn', label: 'Gabim', text: pb.error || 'Gabim' };
-  if (pb.state === 'finished') return { cls: 'ok', label: 'Online', text: 'Playlist-a mbaroi' };
+  if (!pb) return { cls: 'ok', label: t('status.online'), text: t('status.ready') };
+  if (pb.state === 'error') return { cls: 'warn', label: t('status.error'), text: pb.error || t('status.error') };
+  if (pb.state === 'finished') return { cls: 'ok', label: t('status.online'), text: t('status.finished') };
   const n = pb.items.length > 1 ? ` (${pb.index + 1}/${pb.items.length})` : '';
-  const verb = pb.state === 'playing' ? '▶' : '…';
-  return { cls: 'ok', label: pb.state === 'playing' ? 'Po luan' : 'Duke ngarkuar', text: `${verb} ${pb.current?.name || ''}${n}` };
+  const playing = pb.state === 'playing';
+  return { cls: 'ok', label: t(playing ? 'status.playing' : 'status.loading'), text: `${playing ? '▶' : '…'} ${pb.current?.name || ''}${n}` };
 }
 
 function renderTvs() {
   const grid = $('#tvGrid');
-  const online = state.tvs.filter((t) => t.online).length;
-  $('#onlineChip').innerHTML = `<i class="dot ${online ? 'ok' : ''}"></i><span>${online} / ${state.tvs.length} online</span>`;
+  const online = state.tvs.filter((x) => x.online).length;
+  $('#onlineChip').innerHTML = `<i class="dot ${online ? 'ok' : ''}"></i><span>${esc(t('online.count', { n: online, total: state.tvs.length }))}</span>`;
   $('#scanBtn').classList.toggle('spin', state.scanning);
-  $('#scanBtn span').textContent = state.scanning ? 'Duke kërkuar…' : 'Kërko TV';
+  $('#scanBtn span').textContent = t(state.scanning ? 'btn.scanning' : 'btn.scan');
 
   if (!state.tvs.length) {
     grid.innerHTML = `<div class="empty">
-      <strong>${state.scanning ? 'Duke kërkuar TV në rrjet…' : 'Nuk u gjet asnjë TV ende'}</strong>
-      Sigurohu që:
+      <strong>${esc(t(state.scanning ? 'empty.searching' : 'empty.none'))}</strong>
+      ${esc(t('empty.checks'))}
       <ul>
-        <li>TV-të janë <b>ndezur</b> dhe në të njëjtin WiFi/rrjet me këtë PC</li>
-        <li>Në Windows, kur pyet Firewall-i, ke zgjedhur <b>Allow</b> për Node.js (rrjet "Private")</li>
-        <li>Në TV: Settings → General → External Device Manager → Device Connection Manager → Access Notification</li>
+        <li>${t('empty.c1')}</li>
+        <li>${t('empty.c2')}</li>
+        <li>${esc(t('empty.c3'))}</li>
       </ul>
-      <div style="margin-top:14px">Nëse prapë nuk shfaqen, përdor <b>Shto me IP</b>.</div>
+      <div style="margin-top:14px">${t('empty.manual')}</div>
     </div>`;
+    renderSelectionBar();
     return;
   }
 
@@ -75,10 +86,10 @@ function renderTvs() {
     const st = tvStatus(tv);
     const thumb = tv.playback?.current?.thumb;
     return `<div class="tv-card ${tv.online ? '' : 'offline'} ${state.selected.has(tv.id) ? 'selected' : ''}" data-id="${esc(tv.id)}">
-      <div class="tv-check" data-check="${esc(tv.id)}" title="Zgjidh">${icons.check}</div>
+      <div class="tv-check" data-check="${esc(tv.id)}" title="${esc(t('media.select'))}">${icons.check}</div>
       <div class="tv-screen">
-        ${thumb && tv.online ? `<img src="/thumbs/${esc(thumb)}" alt="">` : `<div class="idle">${icons.tv}<span>${tv.online ? 'Pa përmbajtje' : 'Offline'}</span></div>`}
-        <span class="tv-badge"><i class="dot ${st.cls}"></i>${st.label}</span>
+        ${thumb && tv.online ? `<img src="/thumbs/${esc(thumb)}" alt="">` : `<div class="idle">${icons.tv}<span>${esc(tv.online ? t('tv.noContent') : t('status.offline'))}</span></div>`}
+        <span class="tv-badge"><i class="dot ${st.cls}"></i>${esc(st.label)}</span>
       </div>
       <div class="tv-stand"></div>
       <div class="tv-name" title="${esc(tv.name)}">${esc(tv.name)}</div>
@@ -92,8 +103,9 @@ function renderTvs() {
 function renderSelectionBar() {
   const n = state.selected.size;
   $('#selectionBar').hidden = n === 0;
-  $('#selectionCount').textContent = `${n} TV të zgjedhur`;
-  $('#selectAllBtn').textContent = n && n === state.tvs.length ? 'Hiq zgjedhjen' : 'Zgjidh të gjitha';
+  $('#selectionCount').textContent = t('selection.count', { n });
+  $('#selectAllBtn').textContent = t(n && n === state.tvs.length ? 'btn.unselectAll' : 'btn.selectAll');
+  $('#selectAllBtn').hidden = state.tvs.length === 0;
 }
 
 $('#tvGrid').addEventListener('click', (e) => {
@@ -109,14 +121,14 @@ $('#tvGrid').addEventListener('click', (e) => {
 
 $('#selectAllBtn').onclick = () => {
   if (state.selected.size === state.tvs.length) state.selected.clear();
-  else state.tvs.forEach((t) => state.selected.add(t.id));
+  else state.tvs.forEach((x) => state.selected.add(x.id));
   renderTvs();
 };
 $('#bulkClearBtn').onclick = () => { state.selected.clear(); renderTvs(); };
 $('#bulkSendBtn').onclick = () => openDrawer([...state.selected]);
 $('#bulkStopBtn').onclick = async () => {
   const r = await api('/api/broadcast', { method: 'POST', body: { tvIds: [...state.selected], action: 'stop' } }).catch((e) => toast(e.message, 'err'));
-  if (r) toast('U ndalua në TV-të e zgjedhur', 'ok');
+  if (r) toast(t('toast.stoppedSel'), 'ok');
   refreshTvs();
 };
 
@@ -128,7 +140,7 @@ $('#scanBtn').onclick = async () => {
     const r = await api('/api/tvs/scan', { method: 'POST' });
     state.tvs = r.tvs;
     const found = r.tvs.length - before;
-    toast(found > 0 ? `U gjetën ${found} TV të reja` : `Kërkimi përfundoi: ${r.tvs.length} TV`, 'ok');
+    toast(found > 0 ? t('toast.foundNew', { n: found }) : t('toast.scanDone', { n: r.tvs.length }), 'ok');
   } catch (e) { toast(e.message, 'err'); }
   state.scanning = false;
   renderTvs();
@@ -138,26 +150,24 @@ $('#manualBtn').onclick = () => { $('#manualIp').value = ''; $('#manualDialog').
 $('#manualForm').addEventListener('submit', async (e) => {
   if (e.submitter?.value !== 'ok') return;
   const ip = $('#manualIp').value.trim();
-  toast(`Duke u lidhur me ${ip}…`);
+  toast(t('toast.connecting', { ip }));
   try {
     const tv = await api('/api/tvs/manual', { method: 'POST', body: { address: ip } });
-    toast(`U shtua: ${tv.name}`, 'ok');
+    toast(t('toast.added', { name: tv.name }), 'ok');
     refreshTvs();
   } catch (err) { toast(err.message, 'err'); }
 });
 
-// ---------------- Drawer ----------------
+// ---------------- Paneli anësor i TV-së ----------------
 
 function openDrawer(tvIds) {
-  const tvs = tvIds.map((id) => state.tvs.find((t) => t.id === id)).filter(Boolean);
+  const tvs = tvIds.map((id) => state.tvs.find((x) => x.id === id)).filter(Boolean);
   if (!tvs.length) return;
   const single = tvs.length === 1 ? tvs[0] : null;
   const prev = single?.playback || single?.lastPlaylist;
   state.drawer = { tvIds, chosen: prev ? prev.items.filter((id) => state.media.some((m) => m.id === id)) : [] };
 
-  $('#drawerName').value = single ? single.name : `${tvs.length} TV të zgjedhur`;
   $('#drawerName').readOnly = !single;
-  $('#drawerMeta').textContent = single ? `${single.model || single.friendlyName} · ${single.ip}` : tvs.map((t) => t.name).join(', ');
   $('#optLoop').checked = prev ? prev.loop !== false : true;
   $('#optPhotoSec').value = prev?.photoSeconds || 10;
   $('#forgetBtn').hidden = !single;
@@ -169,11 +179,22 @@ function openDrawer(tvIds) {
     }).catch(() => {});
   }
 
+  renderDrawerHead();
   renderNowPlaying();
   renderPicker();
   $('#scrim').hidden = false;
   $('#drawer').classList.add('open');
   $('#drawer').setAttribute('aria-hidden', 'false');
+}
+
+function renderDrawerHead() {
+  if (!state.drawer) return;
+  const tvs = state.drawer.tvIds.map((id) => state.tvs.find((x) => x.id === id)).filter(Boolean);
+  const single = tvs.length === 1 ? tvs[0] : null;
+  if (document.activeElement !== $('#drawerName')) {
+    $('#drawerName').value = single ? single.name : t('selection.count', { n: tvs.length });
+  }
+  $('#drawerMeta').textContent = single ? `${single.model || single.friendlyName} · ${single.ip}` : tvs.map((x) => x.name).join(', ');
 }
 
 function closeDrawer() {
@@ -188,11 +209,11 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.dr
 
 function renderNowPlaying() {
   if (!state.drawer) return;
-  const tvs = state.drawer.tvIds.map((id) => state.tvs.find((t) => t.id === id)).filter(Boolean);
+  const tvs = state.drawer.tvIds.map((id) => state.tvs.find((x) => x.id === id)).filter(Boolean);
   const el = $('#nowPlaying');
   if (tvs.length !== 1) {
-    const on = tvs.filter((t) => t.online).length;
-    el.innerHTML = `<div class="np-text"><b>Dërgim në grup</b><span class="muted small">${on} nga ${tvs.length} online. E njëjta përmbajtje do të dërgohet te të gjithë.</span></div>`;
+    const on = tvs.filter((x) => x.online).length;
+    el.innerHTML = `<div class="np-text"><b>${esc(t('group.title'))}</b><span class="muted small">${esc(t('group.text', { on, total: tvs.length }))}</span></div>`;
     return;
   }
   const tv = tvs[0];
@@ -201,7 +222,7 @@ function renderNowPlaying() {
   el.innerHTML = `<div class="np-thumb" style="${thumb ? `background-image:url('/thumbs/${esc(thumb)}')` : ''}"></div>
     <div class="np-text">
       <span class="muted small"><i class="dot ${st.cls}"></i> ${esc(st.label)}</span>
-      <b>${esc(tv.playback?.current?.name || (tv.online ? 'Asgjë nuk po luhet' : 'TV është offline'))}</b>
+      <b>${esc(tv.playback?.current?.name || t(tv.online ? 'np.nothing' : 'np.offline'))}</b>
       ${tv.playback?.state === 'error' ? `<div class="err-text">${esc(tv.playback.error)}</div>` : ''}
     </div>`;
 }
@@ -210,16 +231,16 @@ function renderPicker() {
   if (!state.drawer) return;
   const ready = state.media.filter((m) => m.status === 'ready');
   const chosen = state.drawer.chosen;
-  $('#chosenCount').textContent = chosen.length ? `${chosen.length} të zgjedhura` : '';
+  $('#chosenCount').textContent = chosen.length ? t('drawer.chosen', { n: chosen.length }) : '';
   if (!ready.length) {
-    $('#picker').innerHTML = '<div class="empty" style="padding:20px">Biblioteka është bosh. Ngarko video ose foto më poshtë.</div>';
+    $('#picker').innerHTML = `<div class="empty" style="padding:20px">${esc(t('picker.empty'))}</div>`;
     return;
   }
   $('#picker').innerHTML = ready.map((m) => {
     const i = chosen.indexOf(m.id);
     return `<div class="pick ${i >= 0 ? 'on' : ''}" data-id="${esc(m.id)}">
       <div class="thumb">${m.thumb ? `<img src="/thumbs/${esc(m.thumb)}" alt="" loading="lazy">` : icons.image}
-        <span class="tag">${m.type === 'video' ? 'Video' : 'Foto'}</span>
+        <span class="tag">${esc(t(m.type === 'video' ? 'tag.video' : 'tag.photo'))}</span>
         ${m.type === 'video' ? `<span class="dur">${fmtDur(m.duration)}</span>` : ''}
       </div>
       <span class="order">${i + 1}</span>
@@ -240,19 +261,19 @@ $('#picker').addEventListener('click', (e) => {
 $('#playBtn').onclick = async () => {
   const d = state.drawer;
   if (!d) return;
-  if (!d.chosen.length) return toast('Zgjidh të paktën një video ose foto', 'err');
+  if (!d.chosen.length) return toast(t('toast.chooseOne'), 'err');
   const body = { mediaIds: d.chosen, loop: $('#optLoop').checked, photoSeconds: Number($('#optPhotoSec').value) || 10 };
   $('#playBtn').disabled = true;
   try {
     if (d.tvIds.length === 1) {
       await api(`/api/tvs/${encodeURIComponent(d.tvIds[0])}/play`, { method: 'POST', body });
-      toast('U dërgua në TV ✅', 'ok');
+      toast(t('toast.sent'), 'ok');
     } else {
       const r = await api('/api/broadcast', { method: 'POST', body: { ...body, tvIds: d.tvIds } });
       const ok = r.results.filter((x) => x.ok).length;
-      toast(`U dërgua në ${ok} nga ${r.results.length} TV`, ok === r.results.length ? 'ok' : 'err');
+      toast(t('toast.sentMany', { ok, total: r.results.length }), ok === r.results.length ? 'ok' : 'err');
       for (const x of r.results.filter((y) => !y.ok)) {
-        const tv = state.tvs.find((t) => t.id === x.id);
+        const tv = state.tvs.find((z) => z.id === x.id);
         toast(`${tv?.name || 'TV'}: ${x.error}`, 'err');
       }
     }
@@ -266,7 +287,7 @@ $('#stopBtn').onclick = async () => {
   if (!d) return;
   try {
     await api('/api/broadcast', { method: 'POST', body: { tvIds: d.tvIds, action: 'stop' } });
-    toast('U ndalua', 'ok');
+    toast(t('toast.stopped'), 'ok');
   } catch (e) { toast(e.message, 'err'); }
   refreshTvs();
 };
@@ -290,7 +311,7 @@ $('#drawerName').addEventListener('change', async (e) => {
 
 $('#forgetBtn').onclick = async () => {
   const id = state.drawer?.tvIds[0];
-  if (!id || !confirm('Ta heq këtë TV nga lista? (Do të rishfaqet në kërkimin e ardhshëm nëse është online.)')) return;
+  if (!id || !confirm(t('confirm.forget'))) return;
   await api(`/api/tvs/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch((e) => toast(e.message, 'err'));
   state.selected.delete(id);
   closeDrawer();
@@ -303,22 +324,22 @@ function renderMedia() {
   const list = state.media.filter((m) => state.filter === 'all' || m.type === state.filter);
   const grid = $('#mediaGrid');
   if (!list.length) {
-    grid.innerHTML = `<div class="empty">${state.media.length ? 'Asnjë skedar në këtë kategori.' : 'Ende nuk ke ngarkuar asnjë video ose foto.'}</div>`;
+    grid.innerHTML = `<div class="empty">${esc(t(state.media.length ? 'media.emptyCat' : 'media.empty'))}</div>`;
     return;
   }
   grid.innerHTML = list.map((m) => {
     let overlay = '';
-    if (m.status === 'processing') overlay = `<div class="overlay"><div class="spinner"></div>${m.converting ? 'Duke konvertuar për TV…' : 'Duke përpunuar…'}</div>`;
-    if (m.status === 'error') overlay = `<div class="overlay" style="color:var(--err)">Gabim: ${esc(m.error)}</div>`;
+    if (m.status === 'processing') overlay = `<div class="overlay"><div class="spinner"></div>${esc(t(m.converting ? 'media.converting' : 'media.processing'))}</div>`;
+    if (m.status === 'error') overlay = `<div class="overlay" style="color:var(--err)">${esc(t('media.error', { msg: t(m.error) }))}</div>`;
     return `<div class="media-card">
       <div class="thumb">${m.thumb ? `<img src="/thumbs/${esc(m.thumb)}" alt="" loading="lazy">` : icons.image}
-        <span class="tag">${m.type === 'video' ? 'Video' : 'Foto'}</span>
+        <span class="tag">${esc(t(m.type === 'video' ? 'tag.video' : 'tag.photo'))}</span>
         ${m.type === 'video' && m.duration ? `<span class="dur">${fmtDur(m.duration)}</span>` : ''}
         ${overlay}
       </div>
       <div class="media-info">
         <span class="nm" title="${esc(m.name)}">${esc(m.name)}</span>
-        <button data-del="${esc(m.id)}" title="Fshi">${icons.trash}</button>
+        <button data-del="${esc(m.id)}" title="${esc(t('media.delete'))}">${icons.trash}</button>
       </div>
     </div>`;
   }).join('');
@@ -328,7 +349,7 @@ $('#mediaGrid').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-del]');
   if (!b) return;
   const m = state.media.find((x) => x.id === b.dataset.del);
-  if (!confirm(`Ta fshish "${m?.name}"?`)) return;
+  if (!confirm(t('confirm.delete', { name: m?.name }))) return;
   await api(`/api/media/${b.dataset.del}`, { method: 'DELETE' }).catch((err) => toast(err.message, 'err'));
   refreshMedia();
 });
@@ -343,26 +364,28 @@ $('#mediaTabs').addEventListener('click', (e) => {
 
 function uploadFiles(files) {
   files = [...files].filter((f) => /^(video|image)\//.test(f.type) || /\.(mkv|heic|heif|avi|wmv|flv|ts|mts)$/i.test(f.name));
-  if (!files.length) return toast('Zgjidh skedarë video ose foto', 'err');
+  if (!files.length) return toast(t('toast.chooseFiles'), 'err');
   const fd = new FormData();
   files.forEach((f) => fd.append('files', f));
   const bar = $('#uploadProgress');
   bar.hidden = false;
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/media');
+  xhr.setRequestHeader('X-Lang', window.I18N.lang);
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) bar.firstElementChild.style.width = `${(e.loaded / e.total) * 100}%`; };
   xhr.onload = () => {
     bar.hidden = true;
     bar.firstElementChild.style.width = '0';
+    if (xhr.status === 401) { location.href = '/login.html'; return; }
     try {
       const r = JSON.parse(xhr.responseText);
-      if (r.added?.length) toast(`U ngarkuan ${r.added.length} skedarë`, 'ok');
+      if (r.added?.length) toast(t('toast.uploaded', { n: r.added.length }), 'ok');
       (r.errors || []).forEach((m) => toast(m, 'err'));
       if (r.error) toast(r.error, 'err');
-    } catch { toast('Ngarkimi dështoi', 'err'); }
+    } catch { toast(t('toast.uploadFailed'), 'err'); }
     refreshMedia();
   };
-  xhr.onerror = () => { bar.hidden = true; toast('Ngarkimi dështoi', 'err'); };
+  xhr.onerror = () => { bar.hidden = true; toast(t('toast.uploadFailed'), 'err'); };
   xhr.send(fd);
 }
 
@@ -372,6 +395,129 @@ const dz = $('#dropzone');
 ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
 dz.addEventListener('drop', (e) => uploadFiles(e.dataTransfer.files));
 
+// ---------------- Celulari (QR) ----------------
+
+function qrImg(url, size = 220) {
+  return `<img class="qr" width="${size}" height="${size}" alt="QR" src="/api/qr?text=${encodeURIComponent(url)}">`;
+}
+
+function renderPhone() {
+  const nets = state.info?.networks || [];
+  const lan = nets.filter((n) => n.kind === 'lan');
+  const ts = nets.find((n) => n.kind === 'tailscale');
+  // Nëse paneli është hapur tashmë nga një adresë rrjeti, përdor atë (është e sigurt që punon).
+  const current = !['localhost', '127.0.0.1'].includes(location.hostname) && !nets.some((n) => n.kind === 'tailscale' && n.address === location.hostname)
+    ? location.hostname : null;
+  const main = current || lan[0]?.address;
+
+  let html = '';
+  if (main) {
+    const url = phoneUrl(main);
+    html += `<div class="qr-block">
+      ${qrImg(url)}
+      <div>
+        <p class="small">${esc(t('phone.scan'))}</p>
+        <p class="small muted">${esc(t('phone.or'))}</p>
+        <p class="url">${esc(url)}</p>
+        ${lan.length > 1 ? `<p class="small muted">${esc(t('phone.other'))} ${lan.filter((n) => n.address !== main).map((n) => esc(phoneUrl(n.address))).join(', ')}</p>` : ''}
+      </div>
+    </div>`;
+  } else {
+    html += `<p class="small warn">${esc(t('phone.noLan'))}</p>`;
+  }
+
+  html += `<div class="settings-block">
+      <h4>${esc(t('phone.install'))}</h4>
+      <ul class="small steps"><li>${t('phone.android')}</li><li>${t('phone.ios')}</li></ul>
+      <p class="small muted">${esc(t('phone.fixedIp'))}</p>
+    </div>`;
+
+  if (ts) {
+    const url = phoneUrl(ts.address);
+    html += `<div class="settings-block">
+      <h4>${esc(t('phone.remoteTitle'))}</h4>
+      <div class="qr-block">
+        ${qrImg(url, 160)}
+        <div>
+          <p class="small">${esc(t('phone.remoteHint'))}</p>
+          <p class="url">${esc(url)}</p>
+          ${state.info?.hasPassword ? '' : `<p class="small warn">${esc(t('ts.warnNoPw'))}</p>`}
+        </div>
+      </div>
+    </div>`;
+  } else {
+    html += `<p class="small muted">${t('phone.remoteSetup')}</p>`;
+  }
+  $('#phoneBody').innerHTML = html;
+}
+
+$('#phoneBtn').onclick = async () => {
+  await refreshInfo();
+  renderPhone();
+  $('#phoneDialog').showModal();
+};
+
+// ---------------- Cilësimet ----------------
+
+function renderSettings() {
+  const s = state.settings || {};
+  $('#pwStatus').textContent = t(s.hasPassword ? 'pw.on' : 'pw.off');
+  // Fjalëkalimi aktual kërkohet vetëm nga pajisje të tjera (jo nga vetë PC-ja).
+  $('#pwCurrent').hidden = !s.hasPassword || s.isLocal;
+  $('#pwRemove').hidden = !s.hasPassword;
+  $('#logoutBtn').hidden = !s.hasPassword || s.isLocal;
+  const ts = (state.info?.networks || []).find((n) => n.kind === 'tailscale');
+  $('#tsStatus').textContent = ts ? t('ts.active', { url: phoneUrl(ts.address) }) : t('ts.inactive');
+  $('#tsWarn').hidden = !ts || s.hasPassword;
+}
+
+async function refreshSettings() {
+  try { state.settings = await api('/api/settings'); } catch {}
+}
+
+$('#settingsBtn').onclick = async () => {
+  await Promise.all([refreshSettings(), refreshInfo()]);
+  $('#pwCurrent').value = '';
+  $('#pwNew').value = '';
+  renderSettings();
+  $('#settingsDialog').showModal();
+};
+
+async function savePassword(password) {
+  const r = await api('/api/settings/password', { method: 'POST', body: { current: $('#pwCurrent').value, password } });
+  state.settings = { ...state.settings, hasPassword: r.hasPassword };
+  if (state.info) state.info.hasPassword = r.hasPassword;
+  $('#pwCurrent').value = '';
+  $('#pwNew').value = '';
+  renderSettings();
+}
+
+$('#pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await savePassword($('#pwNew').value);
+    toast(t('pw.saved'), 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+});
+
+$('#pwRemove').onclick = async () => {
+  if (!confirm(t('pw.confirmRemove'))) return;
+  try {
+    await savePassword('');
+    toast(t('pw.removed'), 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+};
+
+$('#logoutBtn').onclick = async () => {
+  await api('/api/logout', { method: 'POST' }).catch(() => {});
+  location.href = '/login.html';
+};
+
+window.I18N.fillSelect($('#langSelect'));
+
+document.querySelectorAll('dialog [data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+
 // ---------------- Rifreskimi ----------------
 
 async function refreshTvs() {
@@ -379,18 +525,19 @@ async function refreshTvs() {
     const r = await api('/api/tvs');
     state.tvs = r.tvs;
     if (!state.scanning || !r.scanning) state.scanning = r.scanning;
-    for (const id of [...state.selected]) if (!state.tvs.some((t) => t.id === id)) state.selected.delete(id);
+    for (const id of [...state.selected]) if (!state.tvs.some((x) => x.id === id)) state.selected.delete(id);
     renderTvs();
+    renderDrawerHead();
     renderNowPlaying();
   } catch {}
 }
 
 let lastMediaSig = '';
-async function refreshMedia() {
+async function refreshMedia(force = false) {
   try {
     state.media = await api('/api/media');
     const sig = JSON.stringify(state.media.map((m) => [m.id, m.status, m.converting, m.name]));
-    if (sig !== lastMediaSig) {
+    if (force || sig !== lastMediaSig) {
       lastMediaSig = sig;
       renderMedia();
       renderPicker();
@@ -398,15 +545,39 @@ async function refreshMedia() {
   } catch {}
 }
 
+async function refreshInfo() {
+  try { state.info = await api('/api/info'); } catch { state.info = null; }
+  renderServerInfo();
+}
+
+function renderServerInfo() {
+  const info = state.info;
+  if (!info) { $('#serverInfo').textContent = t('server.down'); return; }
+  const lan = (info.networks || []).find((n) => n.kind === 'lan');
+  $('#serverInfo').textContent = (lan ? t('server.phone', { url: phoneUrl(lan.address) }) : t('server.ok')) + (info.ffmpeg ? '' : ` · ${t('ffmpeg.missing')}`);
+}
+
+// Kur ndryshon gjuha, rindërto pjesët dinamike.
+document.addEventListener('langchange', () => {
+  renderServerInfo();
+  renderTvs();
+  renderMedia();
+  renderDrawerHead();
+  renderNowPlaying();
+  renderPicker();
+  if ($('#settingsDialog').open) renderSettings();
+  if ($('#phoneDialog').open) renderPhone();
+});
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
 async function init() {
-  try {
-    const info = await api('/api/info');
-    const addr = info.addresses[0] ? `http://${info.addresses[0]}:${info.port}` : '';
-    $('#serverInfo').textContent = `${addr ? `Nga telefoni: ${addr}` : 'Serveri aktiv'}${info.ffmpeg ? '' : ' · ⚠ FFmpeg mungon'}`;
-  } catch {
-    $('#serverInfo').textContent = 'Serveri nuk përgjigjet';
-  }
-  await Promise.all([refreshTvs(), refreshMedia()]);
+  window.I18N.apply();
+  renderSelectionBar();
+  await refreshInfo();
+  await Promise.all([refreshTvs(), refreshMedia(true), refreshSettings()]);
   setInterval(refreshTvs, 2500);
   setInterval(() => {
     if (state.media.some((m) => m.status === 'processing') || document.hasFocus()) refreshMedia();

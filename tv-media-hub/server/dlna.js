@@ -36,7 +36,7 @@ async function soap(service, action, args = {}) {
       const err = parser.parse(text)?.Envelope?.Body?.Fault?.detail?.UPnPError;
       if (err) detail = ` (${err.errorCode} ${err.errorDescription || ''})`.trimEnd();
     } catch {}
-    throw new Error(`${action} dështoi: HTTP ${res.status}${detail}`);
+    throw new Error(`${action} failed: HTTP ${res.status}${detail}`);
   }
   return parser.parse(text)?.Envelope?.Body?.[`${action}Response`] || {};
 }
@@ -86,7 +86,7 @@ async function transportState(tv) {
 }
 
 async function setVolume(tv, level) {
-  if (!tv.rendering) throw new Error('Ky TV nuk lejon ndryshimin e volumit me DLNA');
+  if (!tv.rendering) throw new (require('./i18n').AppError)('no_volume');
   await soap(tv.rendering, 'SetVolume', { ...I, Channel: 'Master', DesiredVolume: Math.max(0, Math.min(100, Math.round(level))) });
 }
 

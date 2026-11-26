@@ -59,8 +59,41 @@ app.use(express.json());
 
 const upload = multer({ dest: media.UPLOAD_DIR, limits: { fileSize: 8 * 1024 ** 3 } });
 
+const i18n = require('./i18n');
+const auth = require('./auth');
+const QRCode = require('qrcode');
+
 const wrap = (fn) => (req, res) =>
-  Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: e.message }));
+  Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: i18n.message(e, i18n.pickLang(req)) }));
+
+// ---------- Hyrja me fjalëkalim ----------
+app.post('/api/login', wrap(async (req, res) => {
+  auth.login(req, res, req.body.password || '');
+  res.json({ ok: true });
+}));
+app.use(auth.middleware);
+app.post('/api/logout', (req, res) => { auth.logout(res); res.json({ ok: true }); });
+
+app.get('/api/settings', (req, res) => {
+  res.json({ hasPassword: auth.hasPassword(), isLocal: auth.isLocal(req) });
+});
+
+app.post('/api/settings/password', wrap(async (req, res) => {
+  const { current, password } = req.body;
+  // Nga vetë PC-ja lejohet pa fjalëkalimin aktual (p.sh. kur është harruar).
+  if (auth.hasPassword() && !auth.isLocal(req) && !auth.checkPassword(current || '')) throw new i18n.AppError('current_password_wrong');
+  auth.setPassword(password || '');
+  // Pajisja që e ndryshoi mbetet e kyçur.
+  if (password) auth.login(req, res, password);
+  res.json({ ok: true, hasPassword: auth.hasPassword() });
+}));
+
+// Kodi QR (SVG) për hapjen e panelit nga celulari.
+app.get('/api/qr', wrap(async (req, res) => {
+  const text = String(req.query.text || '').slice(0, 300);
+  if (!/^https?:\/\//.test(text)) throw new Error('bad url');
+  res.type('image/svg+xml').send(await QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }));
+}));
 
 // ---------- Skedarët që TV-të i shkarkojnë (me header-at DLNA) ----------
 app.use('/media', express.static(media.MEDIA_DIR, {
@@ -83,21 +116,21 @@ app.post('/api/media', upload.array('files', 50), wrap(async (req, res) => {
   const added = [];
   const errors = [];
   for (const f of req.files || []) {
-    try { added.push(media.addUpload(f)); } catch (e) { errors.push(e.message); }
+    try { added.push(media.addUpload(f)); } catch (e) { errors.push(i18n.message(e, i18n.pickLang(req))); }
   }
   res.json({ added, errors });
 }));
 
 app.patch('/api/media/:id', wrap(async (req, res) => {
   const m = db.media.find((x) => x.id === req.params.id);
-  if (!m) throw new Error('Media nuk u gjet');
+  if (!m) throw new i18n.AppError('media_not_found');
   if (req.body.name) m.name = String(req.body.name).slice(0, 120);
   require('./store').save();
   res.json(m);
 }));
 
 app.delete('/api/media/:id', wrap(async (req, res) => {
-  if (!media.remove(req.params.id)) throw new Error('Media nuk u gjet');
+  if (!media.remove(req.params.id)) throw new i18n.AppError('media_not_found');
   res.json({ ok: true });
 }));
 
@@ -153,7 +186,7 @@ app.post('/api/broadcast', wrap(async (req, res) => {
       else await tvs.playList(id, mediaIds, { loop, photoSeconds });
       return { id, ok: true };
     } catch (e) {
-      return { id, ok: false, error: e.message };
+      return { id, ok: false, error: i18n.message(e, i18n.pickLang(req)) };
     }
   }));
   res.json({ results });
@@ -161,24 +194,48 @@ app.post('/api/broadcast', wrap(async (req, res) => {
 
 // Ndalimi i serverit (vetëm nga i njëjti PC).
 app.post('/api/shutdown', (req, res) => {
-  const ip = req.socket.remoteAddress || '';
-  if (!/^(::1|127\.|::ffff:127\.)/.test(ip)) return res.status(403).json({ error: 'Lejohet vetëm nga ky PC' });
+  if (!auth.isLocal(req)) return res.status(403).json({ error: i18n.t('local_only', i18n.pickLang(req)) });
   res.json({ ok: true });
   console.log('Ndalim i kërkuar nga përdoruesi');
   setTimeout(() => process.exit(0), 300);
 });
 
 app.get('/api/info', (req, res) => {
-  res.json({ app: 'tv-media-hub', ffmpeg: media.hasFfmpeg(), addresses: lanAddresses(), port: tvs.PORT, version: require('../package.json').version });
+  res.json({
+    app: 'tv-media-hub',
+    ffmpeg: media.hasFfmpeg(),
+    addresses: lanAddresses(),
+    networks: networkAddresses(),
+    port: tvs.PORT,
+    version: require('../package.json').version,
+    hasPassword: auth.hasPassword(),
+  });
 });
 
 // ---------- Paneli web ----------
 app.use(express.static(paths.PUBLIC_DIR));
 
 function lanAddresses() {
-  return Object.values(os.networkInterfaces()).flat()
-    .filter((i) => i && i.family === 'IPv4' && !i.internal)
-    .map((i) => i.address);
+  return networkAddresses().filter((n) => n.kind === 'lan').map((n) => n.address);
+}
+
+/**
+ * Adresat e këtij PC-je: "lan" (WiFi/Ethernet) dhe "tailscale" (100.64.0.0/10, qasje nga jashtë).
+ * Rrjetet shtëpiake 192.168.x renditen të parat; adresat virtuale (Hyper-V, VPN) në fund.
+ */
+function networkAddresses() {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const i of list || []) {
+      if (i.family !== 'IPv4' || i.internal || i.address.startsWith('169.254.')) continue;
+      const [a, b] = i.address.split('.').map(Number);
+      const tailscale = a === 100 && b >= 64 && b <= 127;
+      const virtual = /vEthernet|VirtualBox|VMware|docker|WSL|Hyper-V|vboxnet|br-|veth/i.test(name);
+      const rank = tailscale ? 9 : virtual ? 8 : a === 192 && b === 168 ? 0 : a === 10 ? 1 : 2;
+      out.push({ address: i.address, interface: name, kind: tailscale ? 'tailscale' : 'lan', rank });
+    }
+  }
+  return out.sort((x, y) => x.rank - y.rank).map(({ rank, ...n }) => n);
 }
 
 media.ffmpegReady.then(() => {

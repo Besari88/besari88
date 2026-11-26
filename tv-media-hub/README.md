@@ -1,5 +1,7 @@
 # TV Media Hub
 
+🇦🇱 Shqip · [🇬🇧 English](README.en.md) · [🇮🇹 Italiano](README.it.md)
+
 Aplikacion për të menaxhuar videot dhe fotot në **Samsung Smart TV** në rrjetin lokal.
 Ngarkon median një herë, gjen automatikisht TV-të në rrjet, i shfaq si ikona dhe
 dërgon te secila (ose te disa njëherësh) videon, foton ose një playlist.
@@ -14,12 +16,14 @@ Funksionon me **DLNA/UPnP**, që e kanë të gjitha Samsung Smart TV-të, pa ins
 - **Playlist:** video dhe foto të përziera, me renditjen që zgjedh, loop, dhe sa sekonda qëndron çdo foto.
 - **Rifillim automatik:** kur TV fiket e ndizet, ose kur riniset PC-ja, përmbajtja vazhdon vetë.
 - **Volumi**, emërtim i TV-ve (p.sh. "Bari", "Hyrja"), shtim me IP nëse zbulimi bllokohet.
-- **Kontroll nga telefoni:** hap adresën që shfaqet në krye të panelit, nga i njëjti WiFi.
+- **Kontroll nga celulari:** butoni **Celulari** tregon një kod QR. E skanon dhe paneli hapet; mund ta shtosh edhe si aplikacion në ekran.
+- **Fjalëkalim** për panelin dhe **kontroll nga kudo** me Tailscale (falas).
+- **Tri gjuhë:** shqip, anglisht dhe italisht (Cilësimet → Gjuha). Instaluesi pyet edhe ai për gjuhën.
 
 ## Instalimi në PC (Windows 10 / 11)
 
 ### Mënyra e rekomanduar: instaluesi `.exe`
-1. Nise **`TVMediaHub-Setup-1.0.0.exe`** dhe ndiq hapat (Next → Install → Finish).
+1. Nise **`TVMediaHub-Setup.exe`** dhe ndiq hapat (Next → Install → Finish).
    - Nëse Windows shfaq "Windows protected your PC", kliko **More info → Run anyway**. Kjo ndodh sepse programi nuk ka certifikatë komerciale (code signing).
 2. Instaluesi bën vetë këto:
    - instalon programin në `C:\Program Files\TV Media Hub` (nuk ka nevojë për Node.js);
@@ -35,7 +39,7 @@ Videot, fotot dhe lista e TV-ve ruhen te `%LOCALAPPDATA%\TV Media Hub`. Aty ësh
 > **Siguria:** paneli nuk ka fjalëkalim. Kushdo në të njëjtin rrjet mund ta hapë.
 
 ### Versioni portable (pa instalim)
-Hap `TVMediaHub-Portable-1.0.0.zip` dhe nis `TVMediaHub.exe`. Në këtë rast firewall-i dhe nisja automatike nuk konfigurohen.
+Hap `TVMediaHub-Portable.zip` dhe nis `TVMediaHub.exe`. Në këtë rast firewall-i dhe nisja automatike nuk konfigurohen.
 
 ### Nga kodi burimor (për zhvillim)
 Instalo Node.js LTS dhe nis `start-windows.bat`, ose `npm install` dhe pastaj `npm start`.
@@ -47,6 +51,28 @@ npm install
 npm run build:win     # kërkon "makensis" (NSIS) dhe "curl"
 ```
 Rezultati del te `dist/`. Instaluesi ndërtohet dhe testohet edhe automatikisht në Windows me GitHub Actions (`.github/workflows/tv-media-hub-windows.yml`). Skedarët e gatshëm shkarkohen nga faqja e workflow-it, te **Artifacts**.
+
+## Përdorimi nga celulari
+
+1. Celulari duhet të jetë në **të njëjtin WiFi** me PC-në.
+2. Në panelin e PC-së kliko **Celulari** dhe skano kodin QR me kamerën e celularit.
+3. Shtoje si aplikacion në ekran:
+   - **Android (Chrome):** menyja ⋮ → **Add to Home screen**
+   - **iPhone (Safari):** butoni ⬆ → **Add to Home Screen**
+4. Këshillë: jepi PC-së **IP fikse** në router, që adresa të mos ndryshojë.
+
+## Fjalëkalimi
+
+Te **Cilësimet** (⚙) vendos një fjalëkalim. Pas kësaj, celularët dhe kompjuterët e tjerë hyjnë me fjalëkalim (mbahen mend 60 ditë). PC-ja ku është instaluar programi hyn gjithmonë pa fjalëkalim, prandaj aty mund ta ndryshosh ose ta heqësh edhe nëse e ke harruar. TV-të nuk preken, sepse ato vetëm shkarkojnë videot.
+
+## Kontroll nga kudo (Tailscale)
+
+Me [Tailscale](https://tailscale.com) (falas) e kontrollon panelin edhe jashtë rrjetit, p.sh. me internet mobil, pa hapur porte në router:
+
+1. Vendos **fjalëkalim** te Cilësimet.
+2. Instalo Tailscale në PC (tailscale.com/download) dhe hyr me një llogari (Google, Microsoft…).
+3. Instalo aplikacionin Tailscale në celular dhe hyr me **të njëjtën llogari**.
+4. Te butoni **Celulari** shfaqet një kod QR i dytë, "Nga kudo (Tailscale)". Skanoje.
 
 ## Përgatitja e Samsung TV-ve (një herë)
 

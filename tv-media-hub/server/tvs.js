@@ -3,6 +3,7 @@ const dgram = require('dgram');
 const { db, save } = require('./store');
 const ssdp = require('./ssdp');
 const dlna = require('./dlna');
+const { AppError } = require('./i18n');
 
 const PORT = Number(process.env.PORT) || 8080;
 const runtime = new Map(); // id -> { online, playback }
@@ -75,7 +76,7 @@ async function addManual(input) {
   for (const loc of candidates) {
     try { return upsert(await ssdp.describe(loc)); } catch (e) { lastErr = e; }
   }
-  throw new Error(`Nuk u gjet TV në ${raw}. Sigurohu që TV është ndezur dhe në të njëjtin rrjet. (${lastErr?.message || ''})`);
+  throw new AppError('tv_not_reachable', { addr: raw, detail: lastErr?.message || '' });
 }
 
 /** Kur TV kthehet online (u ndez sërish), rifillon automatikisht përmbajtjen e fundit. */
@@ -124,9 +125,9 @@ async function mediaUrl(tv, m) {
  */
 async function playList(tvId, mediaIds, opts = {}) {
   const tv = db.tvs.find((t) => t.id === tvId);
-  if (!tv) throw new Error('TV nuk u gjet');
+  if (!tv) throw new AppError('tv_not_found');
   const items = mediaIds.map((id) => db.media.find((m) => m.id === id)).filter((m) => m && m.status === 'ready');
-  if (!items.length) throw new Error('Zgjidh të paktën një media të gatshme');
+  if (!items.length) throw new AppError('select_media');
 
   stopEngine(tvId);
   const pb = {
@@ -217,7 +218,7 @@ function stopEngine(tvId) {
 
 async function stop(tvId) {
   const tv = db.tvs.find((t) => t.id === tvId);
-  if (!tv) throw new Error('TV nuk u gjet');
+  if (!tv) throw new AppError('tv_not_found');
   stopEngine(tvId);
   tv.active = false;
   save();
@@ -226,7 +227,7 @@ async function stop(tvId) {
 
 async function setVolume(tvId, level) {
   const tv = db.tvs.find((t) => t.id === tvId);
-  if (!tv) throw new Error('TV nuk u gjet');
+  if (!tv) throw new AppError('tv_not_found');
   await dlna.setVolume(tv, level);
   rt(tvId).volume = level;
 }
@@ -270,7 +271,7 @@ function list() {
 
 function rename(id, name) {
   const tv = db.tvs.find((t) => t.id === id);
-  if (!tv) throw new Error('TV nuk u gjet');
+  if (!tv) throw new AppError('tv_not_found');
   tv.name = String(name).trim().slice(0, 60) || tv.name;
   save();
 }

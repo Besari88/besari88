@@ -101,12 +101,12 @@ async function describe(location) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const xml = await res.text();
   const root = parser.parse(xml).root;
-  if (!root?.device) throw new Error('Përshkrim UPnP i pavlefshëm');
+  if (!root?.device) throw new Error('Invalid UPnP description');
 
   const base = root.URLBase || location;
   const device = findRenderer(root.device);
   const av = findService(root.device, 'AVTransport');
-  if (!av) throw new Error('Pajisja nuk mbështet AVTransport (nuk është media renderer)');
+  if (!av) throw new Error('Device does not support AVTransport (not a media renderer)');
   const rc = findService(root.device, 'RenderingControl');
   const abs = (u) => new URL(String(u), base).toString();
 

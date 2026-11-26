@@ -78,6 +78,25 @@ jobs:
           Get-Content "$env:RUNNER_TEMP\tv.log"
           if ($state.playback.state -ne 'playing') { throw 'Playback did not start on the simulated TV' }
 
+          # QR code, translated errors and the panel password.
+          $qr = Invoke-WebRequest "http://localhost:8080/api/qr?text=http://example.test:8080" -UseBasicParsing
+          if ($qr.Content -notmatch '<svg') { throw 'QR endpoint failed' }
+          $err = try { Invoke-RestMethod -Method Post -Headers @{ 'X-Lang' = 'it' } http://localhost:8080/api/tvs/nope/stop } catch { $_.ErrorDetails.Message }
+          Write-Host "Italian error: $err"
+          if ($err -notmatch 'TV non trovata') { throw 'Translated error missing' }
+          Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"password":"sekret123"}' http://localhost:8080/api/settings/password | Out-Null
+          $lan = ($info.networks | Where-Object kind -eq 'lan' | Select-Object -First 1).address
+          $code = try { (Invoke-WebRequest "http://${lan}:8080/api/tvs" -UseBasicParsing).StatusCode } catch { $_.Exception.Response.StatusCode.value__ }
+          Write-Host "Without login from ${lan}: $code"
+          if ($code -ne 401) { throw 'Password protection not enforced' }
+          $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"password":"sekret123"}' -WebSession $s "http://${lan}:8080/api/login" | Out-Null
+          $code = (Invoke-WebRequest "http://${lan}:8080/api/tvs" -WebSession $s -UseBasicParsing).StatusCode
+          Write-Host "With login: $code"
+          if ($code -ne 200) { throw 'Login failed' }
+          $code = (Invoke-WebRequest "http://${lan}:8080/login.html" -UseBasicParsing).StatusCode
+          if ($code -ne 200) { throw 'Login page not public' }
+
           & dist\win\TVMediaHub.exe --stop
           Start-Sleep 3
           if (Get-Process TVMediaHub -ErrorAction SilentlyContinue) { throw '--stop did not stop the server' }

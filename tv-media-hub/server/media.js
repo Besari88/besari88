@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { db, save, DATA_DIR } = require('./store');
+const { AppError } = require('./i18n');
 
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const THUMB_DIR = path.join(DATA_DIR, 'thumbs');
@@ -74,7 +75,7 @@ function addUpload(file) {
   const type = mediaType(file);
   if (!type) {
     fs.rm(file.path, () => {});
-    throw new Error(`Formati nuk mbështetet: ${file.originalname}`);
+    throw new AppError('unsupported_format', { name: file.originalname });
   }
   const id = crypto.randomBytes(6).toString('hex');
   const item = {
@@ -128,7 +129,7 @@ async function process_(item, upload) {
     item.file = fileName;
   } else {
     const info = await probe(upload.path);
-    if (!info.video) throw new Error('Skedari nuk përmban video');
+    if (!info.video) throw new Error('err_no_video');
     const fileName = item.id + '.mp4';
     const out = path.join(MEDIA_DIR, fileName);
     const compatible = info.video === 'h264' && /mp4|mov/.test(info.container) && (!info.audio || info.audio === 'aac') && /yuv420p|yuvj420p/.test(info.pixfmt);
@@ -167,6 +168,6 @@ function remove(id) {
 }
 
 // Media që mbetën "processing" nga një nisje e mëparshme konsiderohen me gabim.
-for (const m of db.media) if (m.status === 'processing') { m.status = 'error'; m.error = 'Përpunimi u ndërpre'; }
+for (const m of db.media) if (m.status === 'processing') { m.status = 'error'; m.error = 'err_interrupted'; }
 
 module.exports = { addUpload, remove, MEDIA_DIR, THUMB_DIR, UPLOAD_DIR, ffmpegReady, hasFfmpeg: () => !!FFMPEG };

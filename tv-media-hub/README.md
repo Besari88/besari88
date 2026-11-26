@@ -16,19 +16,37 @@ Funksionon me **DLNA/UPnP**, që e kanë të gjitha Samsung Smart TV-të, pa ins
 - **Volumi**, emërtim i TV-ve (p.sh. "Bari", "Hyrja"), shtim me IP nëse zbulimi bllokohet.
 - **Kontroll nga telefoni:** hap adresën që shfaqet në krye të panelit, nga i njëjti WiFi.
 
-## Instalimi në PC (Windows)
+## Instalimi në PC (Windows 10 / 11)
 
-1. Instalo **Node.js LTS** nga https://nodejs.org
-2. Shkarko këtë dosje (`tv-media-hub`) në PC.
-3. Kliko dy herë **`start-windows.bat`**.
-   - Herën e parë instalon paketat (1–2 minuta).
-   - Kur Windows Firewall pyet, zgjidh **Allow** për rrjetet **Private**. Pa këtë, TV-të nuk gjenden dhe nuk mund të shkarkojnë videot.
-4. Paneli hapet vetë në `http://localhost:8080`.
+### Mënyra e rekomanduar: instaluesi `.exe`
+1. Nise **`TVMediaHub-Setup-1.0.0.exe`** dhe ndiq hapat (Next → Install → Finish).
+   - Nëse Windows shfaq "Windows protected your PC", kliko **More info → Run anyway**. Kjo ndodh sepse programi nuk ka certifikatë komerciale (code signing).
+2. Instaluesi bën vetë këto:
+   - instalon programin në `C:\Program Files\TV Media Hub` (nuk ka nevojë për Node.js);
+   - krijon ikonën **TV Media Hub** në Desktop dhe në Start Menu;
+   - e nis programin **automatikisht kur ndizet PC-ja**, në sfond dhe pa dritare;
+   - konfiguron **Windows Firewall** që TV-të ta gjejnë.
+3. Për të hapur panelin, kliko ikonën në Desktop. Hapet në browser te `http://localhost:8080`.
+4. Për ta ndalur: **Start Menu → TV Media Hub → Ndalo TV Media Hub**.
+5. Për ta çinstaluar: **Settings → Apps**, ose **Start Menu → TV Media Hub → Çinstalo**.
 
-> Nga terminali: `npm install` dhe pastaj `npm start`.
+Videot, fotot dhe lista e TV-ve ruhen te `%LOCALAPPDATA%\TV Media Hub`. Aty është edhe log-u `tv-media-hub.log`, që ndihmon kur ka probleme.
 
-### Që të niset vetë kur ndizet PC-ja
-Shtyp `Win + R`, shkruaj `shell:startup` dhe vendos aty një shortcut të `start-windows.bat`.
+> **Siguria:** paneli nuk ka fjalëkalim. Kushdo në të njëjtin rrjet mund ta hapë.
+
+### Versioni portable (pa instalim)
+Hap `TVMediaHub-Portable-1.0.0.zip` dhe nis `TVMediaHub.exe`. Në këtë rast firewall-i dhe nisja automatike nuk konfigurohen.
+
+### Nga kodi burimor (për zhvillim)
+Instalo Node.js LTS dhe nis `start-windows.bat`, ose `npm install` dhe pastaj `npm start`.
+
+## Ndërtimi i instaluesit `.exe`
+
+```
+npm install
+npm run build:win     # kërkon "makensis" (NSIS) dhe "curl"
+```
+Rezultati del te `dist/`. Instaluesi ndërtohet dhe testohet edhe automatikisht në Windows me GitHub Actions (`.github/workflows/tv-media-hub-windows.yml`). Skedarët e gatshëm shkarkohen nga faqja e workflow-it, te **Artifacts**.
 
 ## Përgatitja e Samsung TV-ve (një herë)
 
@@ -42,7 +60,7 @@ Shtyp `Win + R`, shkruaj `shell:startup` dhe vendos aty një shortcut të `start
 
 | Problemi | Zgjidhja |
 |---|---|
-| Nuk gjendet asnjë TV | Kontrollo firewall-in (Allow për Node.js), që TV është ndezur dhe në të njëjtin rrjet. Provo **Shto me IP**. |
+| Nuk gjendet asnjë TV | Kontrollo që TV është ndezur dhe në të njëjtin rrjet. Provo **Shto me IP**. (Me versionin nga kodi: lejo Node.js në firewall.) |
 | TV gjendet, por nuk luan | Prano dritaren "Allow" te TV-ja. Kontrollo që firewall-i lejon portin **8080**. |
 | Videoja nuk luhet | Prit derisa të mbarojë "Duke konvertuar për TV…" në bibliotekë. |
 | PC ka disa rrjete (VPN, Ethernet + WiFi) | Nise me `set HOST_IP=192.168.x.x` (IP-ja e PC-së në rrjetin e TV-ve) para `npm start`. |
@@ -61,6 +79,8 @@ server/tvs.js     Zbulimi i TV-ve, statusi, motori i playlist-ave
 server/ssdp.js    Kërkimi në rrjet (SSDP/UPnP)
 server/dlna.js    Komandat DLNA për TV-të (luaj, ndalo, volumi)
 server/media.js   Ngarkimi dhe konvertimi me FFmpeg
+server/paths.js   Shtigjet (kod burimor ose .exe i paketuar)
+build/            Ndërtimi i .exe dhe i instaluesit (NSIS)
 public/           Paneli web
 tools/fake-tv.js  Simulator Samsung TV për testim pa TV
 data/             Media dhe databaza (krijohet automatikisht)

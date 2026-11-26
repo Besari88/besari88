@@ -1,0 +1,117 @@
+name: TV Media Hub – Windows build & test
+
+on:
+  push:
+    paths:
+      - 'tv-media-hub/**'
+      - '.github/workflows/tv-media-hub-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: tv-media-hub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure NSIS
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+            "${env:ProgramFiles(x86)}\NSIS" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          }
+
+      - name: Build installer
+        run: npm run build:win
+
+      - name: Smoke test – portable exe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:TVMH_DATA = "$env:RUNNER_TEMP\tvmh-data"
+          Start-Process -FilePath dist\win\TVMediaHub.exe -ArgumentList '--background'
+          $info = $null
+          for ($i = 0; $i -lt 30 -and -not $info; $i++) {
+            Start-Sleep 1
+            try { $info = Invoke-RestMethod http://localhost:8080/api/info } catch {}
+          }
+          if (-not $info) { Get-Content "$env:TVMH_DATA\tv-media-hub.log" -ErrorAction SilentlyContinue; throw 'Server did not start' }
+          $info | ConvertTo-Json
+          if (-not $info.ffmpeg) { throw 'ffmpeg.exe not detected' }
+
+          # A second launch must exit immediately (single instance).
+          $p = Start-Process -FilePath dist\win\TVMediaHub.exe -ArgumentList '--background' -PassThru
+          if (-not $p.WaitForExit(15000)) { throw 'Second instance did not exit' }
+
+          # Upload a video that needs conversion and an image.
+          & dist\win\ffmpeg.exe -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine -t 3 -c:v mpeg4 -c:a mp3 "$env:RUNNER_TEMP\clip.mkv"
+          & dist\win\ffmpeg.exe -loglevel error -y -f lavfi -i testsrc2=size=1280x720 -frames:v 1 "$env:RUNNER_TEMP\foto.png"
+          curl.exe -s -F "files=@$env:RUNNER_TEMP\clip.mkv" -F "files=@$env:RUNNER_TEMP\foto.png" http://localhost:8080/api/media
+          $ready = $false
+          for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+            Start-Sleep 1
+            $media = Invoke-RestMethod http://localhost:8080/api/media
+            $ready = ($media | Where-Object status -eq 'ready').Count -eq 2
+          }
+          $media | Select-Object name, type, status, duration, error | Format-Table | Out-String | Write-Host
+          if (-not $ready) { throw 'Media processing failed' }
+
+          # End-to-end with a simulated Samsung TV.
+          Start-Process -FilePath node -ArgumentList 'tools/fake-tv.js','--port','9197','--name','[TV] Samsung CI' -RedirectStandardOutput "$env:RUNNER_TEMP\tv.log"
+          Start-Sleep 3
+          $tv = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"address":"127.0.0.1:9197"}' http://localhost:8080/api/tvs/manual
+          $ids = ($media | ForEach-Object id)
+          $body = @{ mediaIds = $ids; loop = $true; photoSeconds = 3 } | ConvertTo-Json
+          Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body "http://localhost:8080/api/tvs/$($tv.id)/play" | Out-Null
+          Start-Sleep 4
+          $state = (Invoke-RestMethod http://localhost:8080/api/tvs).tvs | Where-Object id -eq $tv.id
+          $state.playback | ConvertTo-Json -Depth 4
+          Get-Content "$env:RUNNER_TEMP\tv.log"
+          if ($state.playback.state -ne 'playing') { throw 'Playback did not start on the simulated TV' }
+
+          & dist\win\TVMediaHub.exe --stop
+          Start-Sleep 3
+          if (Get-Process TVMediaHub -ErrorAction SilentlyContinue) { throw '--stop did not stop the server' }
+
+      - name: Smoke test – installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem dist\TVMediaHub-Setup-*.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $dir = "$env:ProgramFiles\TV Media Hub"
+          foreach ($f in 'TVMediaHub.exe','ffmpeg.exe','uninstall.exe','public\index.html') {
+            if (-not (Test-Path "$dir\$f")) { throw "Missing $f" }
+          }
+          foreach ($l in "$env:PUBLIC\Desktop\TV Media Hub.lnk", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\TV Media Hub.lnk") {
+            if (-not (Test-Path $l)) { throw "Missing shortcut $l" }
+          }
+          netsh advfirewall firewall show rule name="TV Media Hub"
+          if ($LASTEXITCODE -ne 0) { throw 'Firewall rule missing' }
+
+          Start-Process -FilePath "$dir\TVMediaHub.exe" -ArgumentList '--background'
+          $info = $null
+          for ($i = 0; $i -lt 30 -and -not $info; $i++) { Start-Sleep 1; try { $info = Invoke-RestMethod http://localhost:8080/api/info } catch {} }
+          if (-not $info) { throw 'Installed app did not start' }
+          (Invoke-WebRequest http://localhost:8080/ -UseBasicParsing).StatusCode
+
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if (Test-Path "$dir\TVMediaHub.exe") { throw 'Uninstall left files behind' }
+          Write-Host 'Installer OK'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVMediaHub-Windows
+          path: |
+            tv-media-hub/dist/TVMediaHub-Setup-*.exe
+            tv-media-hub/dist/TVMediaHub-Portable-*.zip
+          if-no-files-found: error

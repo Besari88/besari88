@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "start": "node server/index.js",
-    "fake-tv": "node tools/fake-tv.js"
+    "fake-tv": "node tools/fake-tv.js",
+    "build:win": "node build/build-win.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -18,5 +19,10 @@
   },
   "optionalDependencies": {
     "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "postject": "^1.0.0-alpha.6",
+    "resedit": "^2.0.3"
   }
 }

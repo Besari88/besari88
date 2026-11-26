@@ -12,13 +12,15 @@ for (const d of [MEDIA_DIR, THUMB_DIR, UPLOAD_DIR]) fs.mkdirSync(d, { recursive:
 
 let FFMPEG = null;
 function detectFfmpeg() {
+  const { APP_DIR, isPackaged } = require('./paths');
   const candidates = [];
-  try { const p = require('ffmpeg-static'); if (p) candidates.push(p); } catch {}
+  if (isPackaged) candidates.push(path.join(APP_DIR, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'));
+  else { try { const p = require('ffmpeg-static'); if (p) candidates.push(p); } catch {} }
   candidates.push('ffmpeg');
   return (async () => {
     for (const c of candidates) {
       const ok = await new Promise((res) => {
-        const p = spawn(c, ['-version'], { stdio: 'ignore' });
+        const p = spawn(c, ['-version'], { stdio: 'ignore', windowsHide: true });
         p.on('error', () => res(false));
         p.on('exit', (code) => res(code === 0));
       });
@@ -31,7 +33,7 @@ const ffmpegReady = detectFfmpeg();
 
 function run(args) {
   return new Promise((resolve, reject) => {
-    const p = spawn(FFMPEG, ['-hide_banner', '-y', ...args]);
+    const p = spawn(FFMPEG, ['-hide_banner', '-y', ...args], { windowsHide: true });
     let err = '';
     p.stderr.on('data', (d) => { err += d; if (err.length > 200000) err = err.slice(-100000); });
     p.on('error', reject);
@@ -42,7 +44,7 @@ function run(args) {
 // Lexon informacionin e skedarit nga dalja e "ffmpeg -i".
 async function probe(file) {
   const out = await new Promise((resolve) => {
-    const p = spawn(FFMPEG, ['-hide_banner', '-i', file]);
+    const p = spawn(FFMPEG, ['-hide_banner', '-i', file], { windowsHide: true });
     let err = '';
     p.stderr.on('data', (d) => (err += d));
     p.on('exit', () => resolve(err));

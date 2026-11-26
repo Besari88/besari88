@@ -1,6 +1,53 @@
 // TV Media Hub — serveri kryesor.
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
+const { spawn } = require('child_process');
+const paths = require('./paths');
+
+// Si program i instaluar (pa dritare konsole) shkruajmë mesazhet në një skedar log.
+if (paths.isPackaged) {
+  const logFile = path.join(paths.DATA_DIR, 'tv-media-hub.log');
+  try { if (fs.statSync(logFile).size > 5 * 1024 * 1024) fs.renameSync(logFile, logFile + '.old'); } catch {}
+  const out = fs.createWriteStream(logFile, { flags: 'a' });
+  const write = (lvl) => (...a) => out.write(`[${new Date().toISOString()}] ${lvl} ${a.map(String).join(' ')}\n`);
+  console.log = write('INFO');
+  console.error = write('ERROR');
+  process.on('uncaughtException', (e) => console.error('uncaught', e.stack || e));
+}
+
+const ARGS = process.argv.slice(2);
+const PORT_ = Number(process.env.PORT) || 8080;
+const LOCAL_URL = `http://localhost:${PORT_}`;
+
+function openBrowser(url) {
+  const cmd = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+    : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try { spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch {}
+}
+
+async function alreadyRunning() {
+  try {
+    const r = await fetch(`${LOCAL_URL}/api/info`, { signal: AbortSignal.timeout(1500) });
+    return r.ok && (await r.json()).app === 'tv-media-hub';
+  } catch { return false; }
+}
+
+(async () => {
+  // --stop: ndal serverin që po punon në sfond.
+  if (ARGS.includes('--stop')) {
+    try { await fetch(`${LOCAL_URL}/api/shutdown`, { method: 'POST', signal: AbortSignal.timeout(3000) }); } catch {}
+    process.exit(0);
+  }
+  // Një instancë e vetme: nëse po punon, thjesht hap panelin.
+  if (await alreadyRunning()) {
+    if (!ARGS.includes('--background')) openBrowser(LOCAL_URL);
+    process.exit(0);
+  }
+  main();
+})();
+
+function main() {
 const express = require('express');
 const multer = require('multer');
 const { db } = require('./store');
@@ -112,12 +159,21 @@ app.post('/api/broadcast', wrap(async (req, res) => {
   res.json({ results });
 }));
 
+// Ndalimi i serverit (vetëm nga i njëjti PC).
+app.post('/api/shutdown', (req, res) => {
+  const ip = req.socket.remoteAddress || '';
+  if (!/^(::1|127\.|::ffff:127\.)/.test(ip)) return res.status(403).json({ error: 'Lejohet vetëm nga ky PC' });
+  res.json({ ok: true });
+  console.log('Ndalim i kërkuar nga përdoruesi');
+  setTimeout(() => process.exit(0), 300);
+});
+
 app.get('/api/info', (req, res) => {
-  res.json({ ffmpeg: media.hasFfmpeg(), addresses: lanAddresses(), port: tvs.PORT, version: require('../package.json').version });
+  res.json({ app: 'tv-media-hub', ffmpeg: media.hasFfmpeg(), addresses: lanAddresses(), port: tvs.PORT, version: require('../package.json').version });
 });
 
 // ---------- Paneli web ----------
-app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use(express.static(paths.PUBLIC_DIR));
 
 function lanAddresses() {
   return Object.values(os.networkInterfaces()).flat()
@@ -126,12 +182,19 @@ function lanAddresses() {
 }
 
 media.ffmpegReady.then(() => {
-  app.listen(tvs.PORT, '0.0.0.0', () => {
+  const server = app.listen(tvs.PORT, '0.0.0.0', () => {
     const addrs = lanAddresses();
     console.log('\n  TV Media Hub po punon ✅');
     console.log(`  Hape në këtë PC:      http://localhost:${tvs.PORT}`);
     for (const a of addrs) console.log(`  Nga telefoni (WiFi):  http://${a}:${tvs.PORT}`);
     console.log(`  FFmpeg: ${media.hasFfmpeg() ? 'aktiv (videot konvertohen automatikisht)' : 'NUK u gjet — videot nuk konvertohen'}\n`);
+    console.log(`  Të dhënat: ${paths.DATA_DIR}\n`);
     tvs.start();
+    if (paths.isPackaged && !ARGS.includes('--background')) openBrowser(LOCAL_URL);
+  });
+  server.on('error', (e) => {
+    console.error(e.code === 'EADDRINUSE' ? `Porti ${tvs.PORT} është i zënë nga një program tjetër.` : e.message);
+    process.exit(1);
   });
 });
+}

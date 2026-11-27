@@ -157,12 +157,13 @@ const sizeKb = Math.round(fs.readdirSync(STAGE, { recursive: true })
 const setup = path.join(DIST, `HegartMediaHub-Setup-${VERSION}.exe`);
 execFileSync('makensis', [
   '-V2',
+  '-INPUTCHARSET', 'UTF8',
   `-DVERSION=${VERSION}`,
   `-DSRC=${STAGE}`,
   `-DOUTFILE=${setup}`,
   `-DSIZE_KB=${sizeKb}`,
   path.join(BUILD, 'installer.nsi'),
-], { stdio: 'inherit', cwd: BUILD });
+], { stdio: 'inherit', cwd: BUILD, env: { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } }); // pa locale UTF-8 makensis në macOS refuzon tekstin shqip
 
 // 10. Versioni portable (zip).
 step('Versioni portable (zip)');

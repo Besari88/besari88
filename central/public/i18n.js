@@ -1,0 +1,124 @@
+// Përkthimet e faqeve të serverit qendror (sq/en/it). Gjuha ndahet me panelin (localStorage "tvmh-lang").
+(function () {
+  const D = {
+    'app': ['Hegart Media Hub', 'Hegart Media Hub', 'Hegart Media Hub'],
+    'login.title': ['Hyr në Hegart Media Hub', 'Sign in to Hegart Media Hub', 'Accedi a Hegart Media Hub'],
+    'login.user': ['Përdoruesi', 'Username', 'Nome utente'],
+    'login.password': ['Fjalëkalimi', 'Password', 'Password'],
+    'login.submit': ['Hyr', 'Sign in', 'Accedi'],
+    'login.forgot': ['E harrove fjalëkalimin? Kontakto administratorin.', 'Forgot your password? Contact the administrator.', 'Password dimenticata? Contatta l\'amministratore.'],
+    'setup.title': ['Krijo llogarinë e adminit', 'Create the admin account', 'Crea l\'account amministratore'],
+    'setup.hint': ['Ky hap bëhet vetëm një herë, nga rrjeti i studios.', 'This is done only once, from the studio network.', 'Si fa una sola volta, dalla rete dello studio.'],
+    'setup.submit': ['Krijo adminin', 'Create admin', 'Crea amministratore'],
+    'pw.repeat': ['Përsërit fjalëkalimin', 'Repeat password', 'Ripeti la password'],
+    'pw.mismatch': ['Fjalëkalimet nuk përputhen', 'Passwords do not match', 'Le password non coincidono'],
+    'pw.hint': ['Të paktën 8 shkronja.', 'At least 8 characters.', 'Almeno 8 caratteri.'],
+
+    'admin.title': ['Lokalet', 'Locations', 'Locali'],
+    'admin.hint': ['Çdo lokal ka përdoruesin e vet. PC-ja e lokalit lidhet me këtë përdorues te Cilësimet e programit.',
+      'Each location has its own user. The location\'s PC connects with this user in the program\'s Settings.',
+      'Ogni locale ha il proprio utente. Il PC del locale si collega con questo utente nelle Impostazioni del programma.'],
+    'admin.new': ['+ Lokal i ri', '+ New location', '+ Nuovo locale'],
+    'admin.empty': ['Ende s\'ka lokale. Krijo të parin.', 'No locations yet. Create the first one.', 'Ancora nessun locale. Crea il primo.'],
+    'admin.myPw': ['Fjalëkalimi im', 'My password', 'La mia password'],
+    'admin.logout': ['Dil', 'Sign out', 'Esci'],
+    'col.name': ['Lokali', 'Location', 'Locale'],
+    'col.user': ['Përdoruesi', 'User', 'Utente'],
+    'col.pc': ['PC', 'PC', 'PC'],
+    'col.tvs': ['TV', 'TVs', 'TV'],
+    'st.online': ['Online', 'Online', 'Online'],
+    'st.offline': ['Offline', 'Offline', 'Offline'],
+    'st.noPc': ['PC pa lidhur', 'No PC linked', 'PC non collegato'],
+    'st.blocked': ['I bllokuar', 'Blocked', 'Bloccato'],
+    'st.lastSeen': ['parë {when}', 'seen {when}', 'visto {when}'],
+    'st.tvs': ['{n}/{total} online', '{n}/{total} online', '{n}/{total} online'],
+    'btn.open': ['Hap panelin', 'Open panel', 'Apri pannello'],
+    'btn.edit': ['Ndrysho', 'Edit', 'Modifica'],
+    'btn.save': ['Ruaj', 'Save', 'Salva'],
+    'btn.cancel': ['Anulo', 'Cancel', 'Annulla'],
+    'btn.create': ['Krijo', 'Create', 'Crea'],
+    'btn.block': ['Blloko', 'Block', 'Blocca'],
+    'btn.unblock': ['Zhblloko', 'Unblock', 'Sblocca'],
+    'btn.unlink': ['Shkëput PC-në', 'Unlink PC', 'Scollega PC'],
+    'btn.delete': ['Fshi lokalin', 'Delete location', 'Elimina locale'],
+    'f.name': ['Emri i lokalit (p.sh. Bar Roma)', 'Location name (e.g. Bar Roma)', 'Nome del locale (es. Bar Roma)'],
+    'f.user': ['Përdoruesi (p.sh. bar-roma)', 'Username (e.g. bar-roma)', 'Nome utente (es. bar-roma)'],
+    'f.pw': ['Fjalëkalimi', 'Password', 'Password'],
+    'f.newPw': ['Fjalëkalim i ri (bosh = pa ndryshim)', 'New password (empty = unchanged)', 'Nuova password (vuota = invariata)'],
+    'f.current': ['Fjalëkalimi aktual', 'Current password', 'Password attuale'],
+    'f.note': ['Shënim (adresa, telefoni…)', 'Note (address, phone…)', 'Nota (indirizzo, telefono…)'],
+    'dlg.new': ['Lokal i ri', 'New location', 'Nuovo locale'],
+    'dlg.edit': ['Ndrysho lokalin', 'Edit location', 'Modifica locale'],
+    'dlg.myPw': ['Ndrysho fjalëkalimin tim', 'Change my password', 'Cambia la mia password'],
+    'ok.saved': ['U ruajt', 'Saved', 'Salvato'],
+    'ok.created': ['Lokali u krijua. Tani lidh PC-në e lokalit me këtë përdorues.', 'Location created. Now link the location\'s PC with this user.', 'Locale creato. Ora collega il PC del locale con questo utente.'],
+    'confirm.delete': ['Të fshihet lokali "{name}"? PC-ja e tij shkëputet dhe përdoruesi nuk hyn dot më.', 'Delete location "{name}"? Its PC is disconnected and the user can no longer sign in.', 'Eliminare il locale "{name}"? Il PC viene scollegato e l\'utente non potrà più accedere.'],
+    'confirm.unlink': ['Të shkëputet PC-ja e "{name}"? Në PC duhet të hyhet sërish me përdoruesin dhe fjalëkalimin.', 'Unlink the PC of "{name}"? The PC must sign in again with the username and password.', 'Scollegare il PC di "{name}"? Sul PC bisognerà accedere di nuovo con utente e password.'],
+    'confirm.block': ['Të bllokohet "{name}"? Përdoruesi dhe PC-ja shkëputen derisa ta zhbllokosh.', 'Block "{name}"? The user and the PC are disconnected until you unblock it.', 'Bloccare "{name}"? Utente e PC vengono scollegati finché non lo sblocchi.'],
+
+    'bar.location': ['Lokali', 'Location', 'Locale'],
+    'bar.admin': ['← Të gjitha lokalet', '← All locations', '← Tutti i locali'],
+    'bar.logout': ['Dil', 'Sign out', 'Esci'],
+    'bar.remote': ['Nga larg', 'Remote', 'Da remoto'],
+    'offline.title': ['PC-ja e lokalit është offline', 'The location\'s PC is offline', 'Il PC del locale è offline'],
+    'offline.hint': ['Paneli hapet kur PC-ja e lokalit është ndezur dhe ka internet. Faqja provon vetë çdo 10 sekonda.',
+      'The panel opens when the location\'s PC is on and has internet. This page retries every 10 seconds.',
+      'Il pannello si apre quando il PC del locale è acceso e connesso a internet. La pagina riprova ogni 10 secondi.'],
+
+    'err.wrong_login': ['Përdoruesi ose fjalëkalimi është i gabuar', 'Wrong username or password', 'Nome utente o password errati'],
+    'err.too_many_attempts': ['Shumë prova. Provo sërish pas {sec} sekondash.', 'Too many attempts. Try again in {sec} seconds.', 'Troppi tentativi. Riprova tra {sec} secondi.'],
+    'err.blocked': ['Ky përdorues është i bllokuar', 'This user is blocked', 'Questo utente è bloccato'],
+    'err.password_too_short': ['Fjalëkalimi duhet të ketë të paktën 8 shkronja', 'The password must have at least 8 characters', 'La password deve avere almeno 8 caratteri'],
+    'err.password_too_long': ['Fjalëkalimi është shumë i gjatë', 'The password is too long', 'La password è troppo lunga'],
+    'err.bad_username': ['Përdoruesi: 3–32 shkronja të vogla, numra, pikë, - ose _', 'Username: 3–32 lowercase letters, digits, dot, - or _', 'Nome utente: 3–32 lettere minuscole, cifre, punto, - o _'],
+    'err.username_taken': ['Ky përdorues ekziston', 'This username already exists', 'Questo nome utente esiste già'],
+    'err.name_required': ['Shkruaj emrin e lokalit', 'Enter the location name', 'Inserisci il nome del locale'],
+    'err.current_password_wrong': ['Fjalëkalimi aktual është i gabuar', 'The current password is wrong', 'La password attuale è errata'],
+    'err.setup_done': ['Admini ekziston tashmë', 'The admin already exists', 'L\'amministratore esiste già'],
+    'err.setup_lan_only': ['Admini i parë krijohet vetëm nga rrjeti i studios', 'The first admin can only be created from the studio network', 'Il primo amministratore si crea solo dalla rete dello studio'],
+    'err.pc_offline': ['PC-ja e lokalit është offline', 'The location\'s PC is offline', 'Il PC del locale è offline'],
+    'err.not_found': ['Nuk u gjet', 'Not found', 'Non trovato'],
+    'err.server_error': ['Gabim në server', 'Server error', 'Errore del server'],
+  };
+  const LANGS = { sq: 0, en: 1, it: 2 };
+  const NAMES = { sq: 'Shqip', en: 'English', it: 'Italiano' };
+  let lang = 'sq';
+  try { const s = localStorage.getItem('tvmh-lang'); if (s in LANGS) lang = s; else {
+    for (const l of navigator.languages || []) { const p = String(l).slice(0, 2); if (p in LANGS) { lang = p; break; } }
+  } } catch {}
+  function t(key, params) {
+    const row = D[key];
+    let s = row ? row[LANGS[lang]] ?? row[0] : key;
+    if (params) s = s.replace(/\{(\w+)\}/g, (_, k) => params[k] ?? '');
+    return s;
+  }
+  const err = (data, status) => (data && data.error && D['err.' + data.error] ? t('err.' + data.error, data) : (data && data.error) || `Error ${status}`);
+  function apply(root = document) {
+    document.documentElement.lang = lang;
+    root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    root.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  }
+  function fillSelect(sel, onChange) {
+    sel.innerHTML = Object.entries(NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+    sel.value = lang;
+    sel.addEventListener('change', () => {
+      lang = sel.value;
+      try { localStorage.setItem('tvmh-lang', lang); } catch {}
+      apply();
+      if (onChange) onChange();
+    });
+  }
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      method: opts.method || 'GET',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : {},
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.login) { location.href = '/hub/login'; throw new Error(t('login.title')); }
+    if (!res.ok) throw new Error(err(data, res.status));
+    return data;
+  }
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  window.HUB = { t, apply, fillSelect, api, esc, get lang() { return lang; } };
+})();

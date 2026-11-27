@@ -1,0 +1,35 @@
+/* Shtesa për faqet e serverit qendror. */
+.login-card input { margin: 0; }
+.login-card .center { justify-content: center; }
+a.btn { text-decoration: none; color: inherit; }
+.row-gap { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.spacer { flex: 1; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.loc-list { display: grid; gap: 12px; margin-top: 16px; }
+.loc {
+  display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(120px, .9fr) minmax(150px, 1fr) auto; gap: 16px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px;
+}
+.loc.blocked { opacity: .6; }
+.loc .name { font-weight: 700; font-size: 15px; }
+.loc .sub { color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.loc .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.tvs-line { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.tvs-line span { display: inline-flex; align-items: center; gap: 5px; }
+.empty { text-align: center; color: var(--muted); padding: 48px 16px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.stack { display: grid; gap: 8px; }
+dialog textarea { width: 100%; margin-top: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--text); font: inherit; min-height: 60px; resize: vertical; }
+.danger-zone { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+@media (max-width: 760px) {
+  .loc { grid-template-columns: 1fr; gap: 8px; }
+  .loc .actions { justify-content: flex-start; }
+  .wrap { padding: 16px; }
+}
+/* Shiriti i lokalit kur paneli hapet nga larg (remote.js). */
+.mh-bar {
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 24px; background: #0f1a2e; border-bottom: 1px solid var(--line); font-size: 13px;
+}
+.mh-bar b { font-weight: 700; }
+.mh-bar .btn { padding: 5px 12px; font-size: 12px; }
+.mh-bar + .topbar { top: 0; position: relative; }

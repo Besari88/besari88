@@ -1,0 +1,239 @@
+// Lidhja me serverin qendror të Hegart Media Hub (p.sh. https://media.hegart.de).
+//
+// PC-ja hap vetë një WebSocket drejt serverit (lidhje dalëse, pa porte në router).
+// Serveri dërgon kërkesat HTTP të panelit nga larg; këtu ekzekutohen te paneli lokal
+// (http://127.0.0.1:PORT) dhe përgjigja kthehet mbrapsht.
+const http = require('http');
+const os = require('os');
+const crypto = require('crypto');
+const { db, save } = require('./store');
+const { AppError } = require('./i18n');
+
+// Protokolli: [1 bajt lloji][4 bajt id][të dhënat] — i njëjti si te central/protocol.js.
+const REQ_HEAD = 1, REQ_BODY = 2, REQ_END = 3, RES_HEAD = 4, RES_BODY = 5, RES_END = 6, ABORT = 7;
+const CHUNK = 256 * 1024;
+const MAX_BUFFERED = 4 * 1024 * 1024;
+const DEFAULT_URL = 'https://media.hegart.de';
+
+// Kërkesat që vijnë nga serveri qendror mbajnë këtë header; paneli lokal i njeh me të.
+const AGENT_SECRET = crypto.randomBytes(24).toString('hex');
+
+let port = 8080;
+let version = '0';
+let tvsModule = null;
+let ws = null;
+let state = 'off'; // off | connecting | online | offline | revoked | blocked
+let lastError = null;
+let retryTimer = null;
+let retryDelay = 2000;
+let statusTimer = null;
+const streams = new Map();
+
+const cfg = () => db.settings?.hub || null;
+
+function encode(type, id, payload) {
+  const p = payload ? Buffer.from(payload) : Buffer.alloc(0);
+  const b = Buffer.allocUnsafe(5 + p.length);
+  b.writeUInt8(type, 0);
+  b.writeUInt32BE(id, 1);
+  p.copy(b, 5);
+  return b;
+}
+
+function send(data) {
+  if (ws && ws.readyState === 1) ws.send(data);
+}
+
+function normalizeUrl(u) {
+  let s = String(u || DEFAULT_URL).trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+  const url = new URL(s);
+  return `${url.protocol}//${url.host}`;
+}
+
+// ---------- Kërkesat nga larg → paneli lokal ----------
+function onRequestHead(id, head) {
+  const headers = { ...head.headers, 'x-mh-agent': AGENT_SECRET, host: `127.0.0.1:${port}` };
+  const req = http.request({ host: '127.0.0.1', port, method: head.method, path: head.path, headers }, (res) => {
+    const out = {};
+    for (const [k, v] of Object.entries(res.headers)) if (!['set-cookie', 'connection', 'transfer-encoding', 'keep-alive'].includes(k)) out[k] = v;
+    send(encode(RES_HEAD, id, JSON.stringify({ status: res.statusCode, headers: out })));
+    res.on('data', (chunk) => {
+      for (let i = 0; i < chunk.length; i += CHUNK) send(encode(RES_BODY, id, chunk.subarray(i, i + CHUNK)));
+      if (ws && ws.bufferedAmount > MAX_BUFFERED) {
+        res.pause();
+        const t = setInterval(() => {
+          if (!ws || ws.readyState !== 1 || !streams.has(id)) { clearInterval(t); res.destroy(); return; }
+          if (ws.bufferedAmount < MAX_BUFFERED / 2) { clearInterval(t); res.resume(); }
+        }, 50);
+      }
+    });
+    res.on('end', () => { streams.delete(id); send(encode(RES_END, id)); });
+    res.on('error', () => { streams.delete(id); send(encode(ABORT, id)); });
+  });
+  req.on('error', () => { if (streams.delete(id)) send(encode(ABORT, id)); });
+  streams.set(id, req);
+}
+
+function onBinary(buf) {
+  if (buf.length < 5) return;
+  const type = buf.readUInt8(0);
+  const id = buf.readUInt32BE(1);
+  const payload = buf.subarray(5);
+  if (type === REQ_HEAD) {
+    try { onRequestHead(id, JSON.parse(payload.toString('utf8'))); } catch { send(encode(ABORT, id)); }
+    return;
+  }
+  const req = streams.get(id);
+  if (!req) return;
+  if (type === REQ_BODY) req.write(payload);
+  else if (type === REQ_END) req.end();
+  else if (type === ABORT) { streams.delete(id); req.destroy(); }
+}
+
+// ---------- Statusi i TV-ve për panelin e adminit ----------
+function pushStatus() {
+  if (!tvsModule || state !== 'online') return;
+  try {
+    const list = tvsModule.list().map((tv) => ({
+      name: tv.name,
+      online: tv.online,
+      playing: tv.playback && tv.playback.state === 'playing' ? (tv.playback.current?.name || '▶') : null,
+    }));
+    send(JSON.stringify({ t: 'status', tvs: { list } }));
+  } catch (e) { console.error('[hub] status', e.message); }
+}
+
+// ---------- Lidhja ----------
+function closeStreams() {
+  for (const req of streams.values()) { try { req.destroy(); } catch {} }
+  streams.clear();
+}
+
+function connect() {
+  clearTimeout(retryTimer);
+  const c = cfg();
+  if (!c?.token) { state = 'off'; return; }
+  if (typeof WebSocket !== 'function') { state = 'offline'; lastError = 'WebSocket missing'; return; }
+  state = 'connecting';
+  const url = c.url.replace(/^http/i, 'ws') + '/hub/agent';
+  let socket;
+  try { socket = new WebSocket(url); } catch (e) { lastError = e.message; return scheduleRetry(); }
+  socket.binaryType = 'arraybuffer';
+  ws = socket;
+
+  socket.onopen = () => {
+    socket.send(JSON.stringify({ t: 'auth', token: c.token, version, machine: os.hostname() }));
+  };
+  socket.onmessage = (ev) => {
+    if (typeof ev.data === 'string') {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.t === 'ok') {
+        state = 'online';
+        lastError = null;
+        retryDelay = 2000;
+        if (msg.name && c.location !== msg.name) { c.location = msg.name; save(); }
+        console.log(`[hub] u lidh me ${c.url} si ${c.username}`);
+        pushStatus();
+      } else if (msg.t === 'error') {
+        state = msg.code === 'blocked' ? 'blocked' : 'revoked';
+      }
+      return;
+    }
+    onBinary(Buffer.from(ev.data));
+  };
+  socket.onclose = (ev) => {
+    if (ws === socket) ws = null;
+    closeStreams();
+    if (ev.code === 4001) {
+      // Token-i u anulua (PC-ja u shkëput nga admini ose lokali u fshi).
+      state = 'revoked';
+      const cur = cfg();
+      if (cur) { delete cur.token; save(); }
+      console.log('[hub] lidhja u anulua nga serveri');
+      return;
+    }
+    if (ev.code === 4003) state = 'blocked';
+    else if (state !== 'off') state = 'offline';
+    if (ev.code === 4002) return scheduleRetry(30000); // një PC tjetër u lidh me të njëjtin lokal
+    scheduleRetry();
+  };
+  socket.onerror = () => { lastError = 'network'; };
+}
+
+function scheduleRetry(delay) {
+  clearTimeout(retryTimer);
+  if (!cfg()?.token) return;
+  const d = delay || retryDelay;
+  retryDelay = Math.min(retryDelay * 2, 60000);
+  retryTimer = setTimeout(connect, d);
+}
+
+function disconnectSocket() {
+  clearTimeout(retryTimer);
+  if (ws) { const s = ws; ws = null; try { s.close(1000, 'bye'); } catch {} }
+  closeStreams();
+}
+
+// ---------- API për panelin lokal ----------
+function status() {
+  const c = cfg();
+  return {
+    url: c?.url || DEFAULT_URL,
+    username: c?.username || '',
+    location: c?.location || '',
+    linked: !!c?.token,
+    state,
+    error: lastError,
+  };
+}
+
+async function link({ url, username, password }) {
+  const base = normalizeUrl(url);
+  let r;
+  try {
+    r = await fetch(`${base}/hub/api/agent/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: String(username || '').trim(), password: String(password || ''), machine: os.hostname() }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (e) {
+    throw new AppError('hub_unreachable', { url: base });
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.token) {
+    if (data.error === 'too_many_attempts') throw new AppError('too_many_attempts', { sec: data.sec || 60 });
+    if (data.error === 'blocked') throw new AppError('hub_blocked');
+    if (data.error === 'not_location') throw new AppError('hub_not_location');
+    if (r.status === 401) throw new AppError('hub_wrong_login');
+    throw new AppError('hub_unreachable', { url: base });
+  }
+  disconnectSocket();
+  if (!db.settings) db.settings = {};
+  db.settings.hub = { url: base, username: data.username, location: data.name, token: data.token };
+  save();
+  retryDelay = 2000;
+  connect();
+  return status();
+}
+
+function unlink() {
+  disconnectSocket();
+  if (db.settings?.hub) { delete db.settings.hub.token; db.settings.hub.location = ''; save(); }
+  state = 'off';
+  return status();
+}
+
+function start(opts) {
+  port = opts.port;
+  version = opts.version;
+  tvsModule = opts.tvs;
+  clearInterval(statusTimer);
+  statusTimer = setInterval(pushStatus, Number(process.env.TVMH_HUB_STATUS_MS) || 15000);
+  statusTimer.unref?.();
+  if (cfg()?.token) connect();
+}
+
+module.exports = { start, status, link, unlink, AGENT_SECRET, DEFAULT_URL };

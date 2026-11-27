@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="sq">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/hub/icon-192.png">
+  <link rel="apple-touch-icon" href="/hub/apple-touch-icon.png">
+  <link rel="stylesheet" href="/hub/styles.css">
+  <link rel="stylesheet" href="/hub/hub.css">
+  <script src="/hub/i18n.js"></script>
+  <title>Hegart Media Hub</title>
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <img src="/hub/icon-192.png" alt="" width="64" height="64">
+    <h1 data-i18n="offline.title"></h1>
+    <p class="muted" id="locName"></p>
+    <p class="small" data-i18n="offline.hint"></p>
+    <div class="row-gap center">
+      <a class="btn ghost" href="/hub/admin" id="adminLink" hidden data-i18n="bar.admin"></a>
+      <button class="btn ghost" id="logout" data-i18n="bar.logout"></button>
+    </div>
+  </div>
+  <script>
+    HUB.apply();
+    HUB.api('/hub/api/me').then((r) => {
+      if (r.location) document.getElementById('locName').textContent = r.location.name;
+      document.getElementById('adminLink').hidden = r.user?.role !== 'admin';
+    }).catch(() => {});
+    document.getElementById('logout').onclick = async () => { await HUB.api('/hub/api/logout', { method: 'POST' }).catch(() => {}); location.href = '/hub/login'; };
+    setInterval(async () => {
+      const r = await HUB.api('/hub/api/me').catch(() => null);
+      if (r?.location?.online) location.reload();
+    }, 10000);
+  </script>
+</body>
+</html>

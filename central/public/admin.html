@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="sq">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/hub/icon-192.png">
+  <link rel="apple-touch-icon" href="/hub/apple-touch-icon.png">
+  <link rel="stylesheet" href="/hub/styles.css">
+  <link rel="stylesheet" href="/hub/hub.css">
+  <script src="/hub/i18n.js"></script>
+  <title>Hegart Media Hub · Admin</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/hub/icon-192.png" alt="" width="32" height="32">
+      <div>
+        <strong>Hegart Media Hub</strong>
+        <span class="muted" id="who"></span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="chip" id="onlineChip"><i class="dot"></i><span>0 / 0</span></span>
+      <select id="langSelect" class="select" aria-label="Language"></select>
+      <button class="btn ghost" id="myPwBtn" data-i18n="admin.myPw"></button>
+      <button class="btn ghost" id="logoutBtn" data-i18n="admin.logout"></button>
+      <button class="btn primary" id="newBtn" data-i18n="admin.new"></button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h2 data-i18n="admin.title"></h2>
+    <p class="muted" data-i18n="admin.hint"></p>
+    <div class="loc-list" id="list"></div>
+  </main>
+
+  <dialog id="locDialog">
+    <form id="locForm" class="stack">
+      <h3 id="locTitle"></h3>
+      <input id="fName" maxlength="80" data-i18n-ph="f.name" required>
+      <input id="fUser" maxlength="32" autocapitalize="none" spellcheck="false" autocomplete="off" data-i18n-ph="f.user" required>
+      <input id="fPw" type="password" autocomplete="new-password" minlength="8">
+      <textarea id="fNote" maxlength="300" data-i18n-ph="f.note"></textarea>
+      <div class="danger-zone" id="dangerZone">
+        <button class="btn ghost small" type="button" id="blockBtn"></button>
+        <button class="btn ghost small" type="button" id="unlinkBtn" data-i18n="btn.unlink"></button>
+        <div class="spacer"></div>
+        <button class="btn ghost small danger" type="button" id="deleteBtn" data-i18n="btn.delete"></button>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" data-close data-i18n="btn.cancel"></button>
+        <button class="btn primary" type="submit" id="locSubmit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pwDialog">
+    <form id="pwForm" class="stack">
+      <h3 data-i18n="dlg.myPw"></h3>
+      <input id="pwCurrent" type="password" autocomplete="current-password" data-i18n-ph="f.current" required>
+      <input id="pwNew" type="password" autocomplete="new-password" minlength="8" data-i18n-ph="f.pw" required>
+      <input id="pwNew2" type="password" autocomplete="new-password" minlength="8" data-i18n-ph="pw.repeat" required>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" data-close data-i18n="btn.cancel"></button>
+        <button class="btn primary" type="submit" data-i18n="btn.save"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="/hub/admin.js"></script>
+</body>
+</html>

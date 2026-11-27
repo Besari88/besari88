@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="sq">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hegart Media Hub</title>
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Hegart Media Hub">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="i18n.js"></script>
+</head>
+<body class="login-page">
+  <form class="login-card" id="loginForm">
+    <img src="icons/icon-192.png" alt="" width="64" height="64">
+    <h1 data-i18n="login.title"></h1>
+    <input type="password" id="password" autocomplete="current-password" data-i18n-ph="login.password" required autofocus>
+    <button class="btn primary" type="submit" data-i18n="login.submit"></button>
+    <p class="err-text" id="error" hidden></p>
+    <p class="muted small" data-i18n="login.forgot"></p>
+    <select id="langSelect" class="select" aria-label="Language"></select>
+  </form>
+  <script src="login.js"></script>
+</body>
+</html>

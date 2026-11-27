@@ -1,0 +1,16 @@
+{
+  "name": "hegart-media-hub-central",
+  "version": "1.0.0",
+  "description": "Serveri qendror i Hegart Media Hub: llogaritë, paneli i adminit dhe lidhja me PC-të e lokaleve",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/e2e.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}

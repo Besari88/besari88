@@ -3,6 +3,10 @@ const dgram = require('dgram');
 const { db, save } = require('./store');
 const ssdp = require('./ssdp');
 const dlna = require('./dlna');
+const cast = require('./cast');
+
+// Çdo TV ka "drejtuesin" e vet: DLNA (Samsung etj.) ose Google Cast (Chromecast, Google TV).
+const drv = (tv) => (tv.kind === 'cast' ? cast : dlna);
 const { AppError } = require('./i18n');
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -43,17 +47,23 @@ function upsert(info) {
 }
 
 function cleanName(n) {
-  return String(n).replace(/^\[TV\]\s*/i, '').trim() || 'Samsung TV';
+  return String(n).replace(/^\[TV\]\s*/i, '').trim() || 'TV';
 }
 
 async function scan() {
   if (scanning) return;
   scanning = true;
   try {
-    const results = await ssdp.search({ timeoutMs: 4000 });
+    const [results, casts] = await Promise.all([ssdp.search({ timeoutMs: 4000 }), cast.search({ timeoutMs: 3500 }).catch(() => [])]);
+    const dlnaIps = new Set();
     await Promise.all(results.map(async (r) => {
-      try { upsert(await ssdp.describe(r.location)); } catch { /* jo media renderer */ }
+      try { const tv = upsert(await ssdp.describe(r.location)); dlnaIps.add(tv.ip); } catch { /* jo media renderer */ }
     }));
+    // Një TV që pranon edhe DLNA edhe Cast shtohet vetëm një herë (DLNA ka përparësi, s'ka logo Cast).
+    for (const c of casts) {
+      if (dlnaIps.has(c.ip) || db.tvs.some((t) => t.kind !== 'cast' && t.ip === c.ip)) continue;
+      upsert(c);
+    }
   } finally {
     scanning = false;
   }
@@ -62,6 +72,9 @@ async function scan() {
 /** Shto TV me IP (kur zbulimi automatik bllokohet nga firewall/router). */
 async function addManual(input) {
   const raw = String(input).trim();
+  // "cast://IP[:port]" = vetëm Google Cast (p.sh. kur TV-ja ka edhe DLNA, por do Cast).
+  const forced = raw.match(/^cast:\/\/([^:/]+)(?::(\d+))?/i);
+  if (forced) return upsert(await cast.describe(forced[1], Number(forced[2]) || 8009));
   const candidates = [];
   if (/^https?:\/\//i.test(raw)) candidates.push(raw);
   else {
@@ -75,6 +88,11 @@ async function addManual(input) {
   let lastErr;
   for (const loc of candidates) {
     try { return upsert(await ssdp.describe(loc)); } catch (e) { lastErr = e; }
+  }
+  // Pa DLNA: provo Google Cast (porti 8009, ose porti i dhënë).
+  if (!/^https?:\/\//i.test(raw)) {
+    const [host, port] = raw.split(':');
+    try { return upsert(await cast.describe(host, Number(port) || 8009)); } catch (e) { lastErr = e; }
   }
   throw new AppError('tv_not_reachable', { addr: raw, detail: lastErr?.message || '' });
 }
@@ -106,9 +124,10 @@ function setOnline(tv, online) {
 async function healthCheck() {
   await Promise.all(db.tvs.map(async (tv) => {
     try {
-      const res = await fetch(tv.location, { signal: AbortSignal.timeout(3000) });
-      setOnline(tv, res.ok);
-      if (res.ok) tv.lastSeen = Date.now();
+      const ok = tv.kind === 'cast' ? await cast.reachable(tv.ip, tv.castPort || 8009)
+        : (await fetch(tv.location, { signal: AbortSignal.timeout(3000) })).ok;
+      setOnline(tv, ok);
+      if (ok) tv.lastSeen = Date.now();
     } catch {
       setOnline(tv, false);
     }
@@ -162,9 +181,10 @@ async function playIndex(tv, pb, index, throwErrors = false) {
   pb.seenPlaying = false;
   pb.itemStartedAt = Date.now();
   try {
-    try { await dlna.stop(tv); } catch {}
-    await dlna.load(tv, m, await mediaUrl(tv, m));
-    await dlna.play(tv);
+    // Te Cast nuk ndalim mes elementeve (ndryshe aplikacioni mbyllet dhe del logoja çdo herë).
+    if (tv.kind !== 'cast') { try { await dlna.stop(tv); } catch {} }
+    await drv(tv).load(tv, m, await mediaUrl(tv, m));
+    await drv(tv).play(tv);
     if (rt(tv.id).playback !== pb) return;
     pb.state = 'playing';
     pb.error = null;
@@ -192,7 +212,7 @@ function schedule(tv, pb, m) {
   const poll = async () => {
     if (rt(tv.id).playback !== pb) return;
     let state;
-    try { state = await dlna.transportState(tv); } catch { state = 'UNKNOWN'; }
+    try { state = await drv(tv).transportState(tv); } catch { state = 'UNKNOWN'; }
     if (rt(tv.id).playback !== pb) return;
     if (state === 'PLAYING') pb.seenPlaying = true;
     const elapsed = (Date.now() - pb.itemStartedAt) / 1000;
@@ -226,20 +246,20 @@ async function stop(tvId) {
   stopEngine(tvId);
   tv.active = false;
   save();
-  await dlna.stop(tv);
+  await drv(tv).stop(tv);
 }
 
 async function setVolume(tvId, level) {
   const tv = db.tvs.find((t) => t.id === tvId);
   if (!tv) throw new AppError('tv_not_found');
-  await dlna.setVolume(tv, level);
+  await drv(tv).setVolume(tv, level);
   rt(tvId).volume = level;
 }
 
 async function refreshVolume(tvId) {
   const tv = db.tvs.find((t) => t.id === tvId);
   if (!tv) return null;
-  try { rt(tvId).volume = await dlna.getVolume(tv); } catch {}
+  try { rt(tvId).volume = await drv(tv).getVolume(tv); } catch {}
   return rt(tvId).volume;
 }
 
@@ -257,7 +277,8 @@ function list() {
       ip: tv.ip,
       online: r.online,
       lastSeen: tv.lastSeen,
-      canVolume: !!tv.rendering,
+      canVolume: tv.kind === 'cast' || !!tv.rendering,
+      kind: tv.kind || 'dlna',
       volume: r.volume,
       lastPlaylist: tv.lastPlaylist || null,
       playback: pb ? {
@@ -295,7 +316,7 @@ function setLocked(on) {
   for (const tv of db.tvs) {
     if (on) {
       stopEngine(tv.id);
-      if (rt(tv.id).online) Promise.resolve().then(() => dlna.stop(tv)).catch(() => {});
+      if (rt(tv.id).online) Promise.resolve().then(() => drv(tv).stop(tv)).catch(() => {});
     } else if (tv.active && tv.lastPlaylist && rt(tv.id).online) {
       const { items, loop, photoSeconds } = tv.lastPlaylist;
       playList(tv.id, items, { loop, photoSeconds }).catch(() => {});

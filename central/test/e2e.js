@@ -62,6 +62,7 @@ const step = (m) => console.log(`▶ ${m}`);
   run('local', path.join(ROOT, 'server', 'index.js'), [], { PORT: '18080', TVMH_DATA: path.join(TMP, 'local'), TVMH_HUB_STATUS_MS: '1000' }, ROOT);
   // PC e dytë me afat offline 3 sekonda (në vend të 7 ditëve).
   run('local2', path.join(ROOT, 'server', 'index.js'), [], { PORT: '18081', TVMH_DATA: path.join(TMP, 'local2'), TVMH_HUB_MAX_OFFLINE_MS: '3000', TVMH_HUB_CHECK_MS: '300' }, ROOT);
+  run('cast', path.join(ROOT, 'tools', 'fake-cast.js'), ['--port', '19009'], {}, ROOT);
   run('tv', path.join(ROOT, 'tools', 'fake-tv.js'), ['--port', '19197', '--name', '[TV] Samsung E2E', '--ip', '127.0.0.1'], {}, ROOT);
   await until(async () => (await fetch(`${C}/hub/api/health`)).ok, 10000, 'central up');
   await until(async () => (await fetch(`${L}/api/info`)).ok, 20000, 'local up');
@@ -145,6 +146,21 @@ const step = (m) => console.log(`▶ ${m}`);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   await until(async () => (await shop.get('/api/tvs')).data.tvs.find((x) => x.id === tvId).playback?.state === 'playing', 10000, 'playing');
 
+  step('TV me Google Cast (TCL/Chromecast): shtohet, luan, volumi');
+  const castState = async () => (await fetch('http://127.0.0.1:19010/')).json();
+  r = await local.post('/api/tvs/manual', { address: 'cast://127.0.0.1:19009' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const castId = r.data.id;
+  r = await local.get('/api/tvs');
+  assert.equal(r.data.tvs.find((x) => x.id === castId).kind, 'cast');
+  r = await shop.post(`/api/tvs/${castId}/play`, { mediaIds: [media[0].id], loop: true, photoSeconds: 5 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await until(async () => (await castState()).playing, 5000, 'cast playing');
+  assert.match((await castState()).loads[0], /\/media\//);
+  r = await shop.post(`/api/tvs/${castId}/volume`, { level: 55 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await castState()).volume, 0.55);
+
   step('shtigjet lokale janë të bllokuara nga larg');
   assert.equal((await shop.post('/api/shutdown')).status, 403);
   assert.equal((await shop.get('/api/hub')).status, 403);
@@ -185,6 +201,7 @@ const step = (m) => console.log(`▶ ${m}`);
   r = await local.get('/');
   assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/locked.html');
   assert.equal((await local.get('/locked.html')).status, 200);
+  await until(async () => !(await castState()).playing, 5000, 'cast stopped by lock');
   assert.equal((await local.post('/api/hub/disconnect')).status, 423, 'PC-ja s\'shkëputet dot vetë gjatë kyçjes');
   assert.equal((await local.get(`/media/${media[0].file || 'x'}`)).status, 302, 'TV-të s\'marrin media gjatë kyçjes');
   r = await local.post('/api/lock/relink', { url: C, username: 'bar-test', password: 'bar-pass-456' });
@@ -198,6 +215,7 @@ const step = (m) => console.log(`▶ ${m}`);
   await until(async () => (await local.get('/api/hub')).data.state === 'online', 40000, 'agent back online');
   assert.equal((await local.get('/api/lock')).data.locked, null);
   await until(async () => (await local.get('/api/tvs')).data.tvs.find((x) => x.id === tvId).playback?.state === 'playing', 15000, 'playing again');
+  await until(async () => (await castState()).playing, 15000, 'cast playing again');
 
   step('shkëputja nga admini: token-i anulohet');
   r = await admin.post(`/hub/api/admin/locations/${locId}/unlink`);

@@ -4,10 +4,11 @@
 Një aplikacion për të menaxhuar videot dhe fotot në **6 Samsung Smart TV** (seria UE, televizorë të zakonshëm, jo Smart Signage) në të njëjtin rrjet me një **PC Windows**. Përdoruesi krijon një bibliotekë me video dhe foto, gjen TV-të në rrjet, i sheh si ikona, klikon njërën (ose disa) dhe i dërgon videon, foton ose një playlist.
 
 ## Ku ndodhet kodi
-- GitHub: `Besari88/besari88`, branch **`claude/dazzling-goodall-264fpn`**, dosja **`tv-media-hub/`**
-- Instaluesi i fundit (v1.1.0, i testuar në Windows):
-  https://github.com/Besari88/besari88/raw/claude/dazzling-goodall-264fpn/downloads/HegartMediaHub-Setup.exe
-- Udhëzimet: `tv-media-hub/README.md` (shqip), `README.en.md` dhe `README.it.md`
+- **Lokal** (që nga 2026-11-27, pa GitHub): `~/Documents/HEGART STUDIO/Hegart Media Hub` (git lokal).
+- Kopje te NAS-i: `studio/Hegart Media Hub/Kodi` dhe instaluesit te `studio/Hegart Media Hub/Instaluesi`.
+- Ndërtimi në Mac: `npm run build:win` (duhet `makensis` nga Homebrew) → `dist/HegartMediaHub-Setup-<versioni>.exe`.
+- Historia e vjetër: GitHub `Besari88/besari88`, branch `claude/dazzling-goodall-264fpn` (nuk përditësohet më).
+- Udhëzimet: `README.md` (shqip), `README.en.md` dhe `README.it.md`
 
 ## Arkitektura aktuale (v1.1.0): punon vetëm në rrjetin lokal
 - **Teknologjia:** server **Node.js** (Express) në PC dhe panel web (HTML/JS pa framework).
@@ -90,3 +91,13 @@ Një aplikacion për të menaxhuar videot dhe fotot në **6 Samsung Smart TV** (
   - Paneli nga larg është i njëjti panel lokal, i përcjellë përmes WebSocket-it (protokolli binar te `central/protocol.js`).
 - Testi i plotë: `cd central && npm test` (edhe në GitHub Actions, job `central`).
 - Instalimi i planifikuar: LXC i ri në Proxmox-in e Hegart Studio, Debian 13, port 8098, Cloudflare Tunnel për media.hegart.de.
+
+## v1.2.0 shtesë (2026-11-27): kyçja e programit
+- Bllokimi ose fshirja e lokalit te media.hegart.de kyç programin në PC-në e lokalit (TV-të ndalen, paneli tregon faqen e kyçjes, ruhet edhe pas rindezjes). Zhbllokimi e hap vetë.
+- PC-ja që s'lidhet me serverin për 7 ditë kyçet vetë; hapet sapo lidhja kthehet.
+
+## v1.3.0 (2026-11-27): Google Cast (Chromecast, TCL/Sony/Philips/Hisense me Google TV)
+- `server/cast.js`: protokolli Cast v2 (TLS 8009) pa librari të jashtme + gjetja mDNS (`multicast-dns`).
+- TV-të Cast shfaqen në panel si të tjerat (video, foto, loop, volum, kyçje). Kur një TV ka edhe DLNA, përdoret DLNA.
+- Shto me IP: IP e thjeshtë provon DLNA pastaj Cast; `cast://IP` detyron Cast.
+- Testuar në TCL Google TV të studios (192.168.178.135) me DLNA dhe me Cast; testi automatik ka TV Cast të simuluar (`tools/fake-cast.js`).

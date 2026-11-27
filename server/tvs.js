@@ -80,11 +80,14 @@ async function addManual(input) {
 }
 
 /** Kur TV kthehet online (u ndez sërish), rifillon automatikisht përmbajtjen e fundit. */
+// Kur programi është i kyçur (bllokuar nga Hegart Media Hub), asnjë TV nuk luan.
+let locked = false;
+
 function setOnline(tv, online) {
   const r = rt(tv.id);
   const cameBack = online && !r.online;
   r.online = online;
-  if (!cameBack) return;
+  if (!cameBack || locked) return;
   if (r.playback && r.playback.state !== 'finished') {
     const pb = r.playback;
     pb.failures = 0;
@@ -95,7 +98,7 @@ function setOnline(tv, online) {
     // P.sh. pas rinisjes së serverit/PC-së: vazhdo playlist-ën e fundit.
     const { items, loop, photoSeconds } = tv.lastPlaylist;
     setTimeout(() => {
-      if (!rt(tv.id).playback && tv.active) playList(tv.id, items, { loop, photoSeconds }).catch(() => {});
+      if (!locked && !rt(tv.id).playback && tv.active) playList(tv.id, items, { loop, photoSeconds }).catch(() => {});
     }, 4000);
   }
 }
@@ -124,6 +127,7 @@ async function mediaUrl(tv, m) {
  * opts: { loop: bool, photoSeconds: number }
  */
 async function playList(tvId, mediaIds, opts = {}) {
+  if (locked) throw new AppError('hub_locked');
   const tv = db.tvs.find((t) => t.id === tvId);
   if (!tv) throw new AppError('tv_not_found');
   const items = mediaIds.map((id) => db.media.find((m) => m.id === id)).filter((m) => m && m.status === 'ready');
@@ -284,6 +288,21 @@ function forget(id) {
   save();
 }
 
+/** Kyç/zhkyç luajtjen. Gjatë kyçjes TV-të ndalen; "active" mbetet që pas zhkyçjes të vazhdojnë vetë. */
+function setLocked(on) {
+  if (on === locked) return;
+  locked = on;
+  for (const tv of db.tvs) {
+    if (on) {
+      stopEngine(tv.id);
+      if (rt(tv.id).online) Promise.resolve().then(() => dlna.stop(tv)).catch(() => {});
+    } else if (tv.active && tv.lastPlaylist && rt(tv.id).online) {
+      const { items, loop, photoSeconds } = tv.lastPlaylist;
+      playList(tv.id, items, { loop, photoSeconds }).catch(() => {});
+    }
+  }
+}
+
 function start() {
   scan().catch(() => {});
   setInterval(() => scan().catch(() => {}), 60000);
@@ -291,4 +310,4 @@ function start() {
   setTimeout(() => healthCheck().catch(() => {}), 5000);
 }
 
-module.exports = { start, scan, addManual, list, playList, stop, setVolume, refreshVolume, rename, forget, isScanning: () => scanning, PORT };
+module.exports = { start, setLocked, isLocked: () => locked, scan, addManual, list, playList, stop, setVolume, refreshVolume, rename, forget, isScanning: () => scanning, PORT };

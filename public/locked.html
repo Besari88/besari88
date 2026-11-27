@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="sq">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hegart Media Hub</title>
+  <meta name="theme-color" content="#0b0f17">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="i18n.js"></script>
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <img src="icons/icon-192.png" alt="" width="64" height="64">
+    <h1>⛔ <span data-i18n="lock.title"></span></h1>
+    <p id="reason"></p>
+    <p class="muted small" data-i18n="lock.contact"></p>
+    <details id="relinkBox" hidden>
+      <summary class="muted small" data-i18n="lock.relink"></summary>
+      <form id="relinkForm" style="display:grid;gap:10px;margin-top:10px">
+        <input id="rlUrl" type="url" data-i18n-ph="hub.url" required>
+        <input id="rlUser" autocomplete="username" data-i18n-ph="hub.user" required>
+        <input id="rlPw" type="password" autocomplete="current-password" data-i18n-ph="hub.password" required>
+        <button class="btn primary" type="submit" data-i18n="hub.connect"></button>
+        <p class="err-text" id="error" hidden></p>
+      </form>
+    </details>
+    <select id="langSelect" class="select" aria-label="Language"></select>
+  </div>
+  <script src="locked.js"></script>
+</body>
+</html>

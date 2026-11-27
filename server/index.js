@@ -66,6 +66,25 @@ const QRCode = require('qrcode');
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: i18n.message(e, i18n.pickLang(req)) }));
 
+// ---------- Kyçja nga Hegart Media Hub ----------
+// Kur admini e bllokon lokalin (ose PC-ja s'lidhet me serverin për shumë ditë), paneli kyçet:
+// lejohen vetëm faqja e kyçjes, lidhja e re me serverin dhe ndalimi i programit.
+const hub = require('./hub');
+const LOCK_OPEN = new Set(['/locked.html', '/locked.js', '/styles.css', '/i18n.js', '/api/info', '/api/lock', '/api/lock/relink', '/api/shutdown', '/manifest.webmanifest', '/sw.js']);
+app.use((req, res, next) => {
+  if (!hub.lockReason() || LOCK_OPEN.has(req.path) || req.path.startsWith('/icons/')) return next();
+  if (req.path.startsWith('/api/')) return res.status(423).json({ error: i18n.t('hub_locked', i18n.pickLang(req)), locked: true });
+  if (req.method === 'GET') return res.redirect('/locked.html');
+  res.status(423).end();
+});
+app.get('/api/lock', (req, res) => {
+  const s = hub.status();
+  res.json({ locked: s.locked, isLocal: auth.isLocal(req), url: s.url, username: s.username, location: s.location, maxOfflineDays: s.maxOfflineDays, lastOnline: s.lastOnline });
+});
+app.post('/api/lock/relink', (req, res, next) => (auth.isLocal(req) ? next()
+  : res.status(403).json({ error: i18n.t('local_only', i18n.pickLang(req)) })),
+wrap(async (req, res) => res.json(await hub.link(req.body || {}))));
+
 // ---------- Hyrja me fjalëkalim ----------
 app.post('/api/login', wrap(async (req, res) => {
   auth.login(req, res, req.body.password || '');
@@ -193,12 +212,11 @@ app.post('/api/broadcast', wrap(async (req, res) => {
 }));
 
 // ---------- Lidhja me serverin qendror (vetëm nga ky PC) ----------
-const hub = require('./hub');
 const localOnly = (req, res, next) => (auth.isLocal(req) ? next()
   : res.status(403).json({ error: i18n.t('local_only', i18n.pickLang(req)) }));
 app.get('/api/hub', localOnly, (req, res) => res.json(hub.status()));
 app.post('/api/hub/connect', localOnly, wrap(async (req, res) => res.json(await hub.link(req.body || {}))));
-app.post('/api/hub/disconnect', localOnly, (req, res) => res.json(hub.unlink()));
+app.post('/api/hub/disconnect', localOnly, wrap(async (req, res) => res.json(hub.unlink())));
 
 // Ndalimi i serverit (vetëm nga i njëjti PC).
 app.post('/api/shutdown', (req, res) => {

@@ -16,6 +16,11 @@ const MESSAGES = {
     en: 'This location has been blocked by the administrator',
     it: 'Questo locale è stato bloccato dall\'amministratore',
   },
+  hub_locked: {
+    sq: 'Programi është i kyçur nga Hegart Media Hub',
+    en: 'The program is locked by Hegart Media Hub',
+    it: 'Il programma è bloccato da Hegart Media Hub',
+  },
   hub_not_location: {
     sq: 'Ky është përdorues admini. Në PC përdor përdoruesin e lokalit.',
     en: 'This is an admin user. On the PC, use the location\'s user.',

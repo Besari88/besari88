@@ -52,9 +52,9 @@
     'dlg.myPw': ['Ndrysho fjalëkalimin tim', 'Change my password', 'Cambia la mia password'],
     'ok.saved': ['U ruajt', 'Saved', 'Salvato'],
     'ok.created': ['Lokali u krijua. Tani lidh PC-në e lokalit me këtë përdorues.', 'Location created. Now link the location\'s PC with this user.', 'Locale creato. Ora collega il PC del locale con questo utente.'],
-    'confirm.delete': ['Të fshihet lokali "{name}"? PC-ja e tij shkëputet dhe përdoruesi nuk hyn dot më.', 'Delete location "{name}"? Its PC is disconnected and the user can no longer sign in.', 'Eliminare il locale "{name}"? Il PC viene scollegato e l\'utente non potrà più accedere.'],
+    'confirm.delete': ['Të fshihet lokali "{name}"? Përdoruesi nuk hyn dot më dhe programi në PC-në e tij kyçet (TV-të ndalen).', 'Delete location "{name}"? The user can no longer sign in and the program on its PC is locked (TVs stop).', 'Eliminare il locale "{name}"? L\'utente non potrà più accedere e il programma sul suo PC viene bloccato (le TV si fermano).'],
     'confirm.unlink': ['Të shkëputet PC-ja e "{name}"? Në PC duhet të hyhet sërish me përdoruesin dhe fjalëkalimin.', 'Unlink the PC of "{name}"? The PC must sign in again with the username and password.', 'Scollegare il PC di "{name}"? Sul PC bisognerà accedere di nuovo con utente e password.'],
-    'confirm.block': ['Të bllokohet "{name}"? Përdoruesi dhe PC-ja shkëputen derisa ta zhbllokosh.', 'Block "{name}"? The user and the PC are disconnected until you unblock it.', 'Bloccare "{name}"? Utente e PC vengono scollegati finché non lo sblocchi.'],
+    'confirm.block': ['Të bllokohet "{name}"? Përdoruesi nuk hyn dot dhe programi në PC-në e lokalit kyçet (TV-të ndalen) derisa ta zhbllokosh.', 'Block "{name}"? The user cannot sign in and the program on the location\'s PC is locked (TVs stop) until you unblock it.', 'Bloccare "{name}"? L\'utente non può accedere e il programma sul PC del locale viene bloccato (le TV si fermano) finché non lo sblocchi.'],
 
     'bar.location': ['Lokali', 'Location', 'Locale'],
     'bar.admin': ['← Të gjitha lokalet', '← All locations', '← Tutti i locali'],

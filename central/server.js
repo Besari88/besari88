@@ -258,7 +258,8 @@ adminApi.delete('/locations/:id', wrap(async (req, res) => {
   const l = getLocation(req.params.id);
   store.db.users = store.db.users.filter((u) => u.id !== l.id);
   store.save();
-  kickAgent(l.id, 4001, 'revoked');
+  // 4004: PC-ja e kupton që lokali u mbyll dhe kyç programin.
+  kickAgent(l.id, 4004, 'deleted');
   res.json({ ok: true });
 }));
 

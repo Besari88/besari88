@@ -14,6 +14,9 @@ const REQ_HEAD = 1, REQ_BODY = 2, REQ_END = 3, RES_HEAD = 4, RES_BODY = 5, RES_E
 const CHUNK = 256 * 1024;
 const MAX_BUFFERED = 4 * 1024 * 1024;
 const DEFAULT_URL = 'https://media.hegart.de';
+// Pasi PC-ja lidhet një herë, duhet të takohet me serverin të paktën kaq shpesh; ndryshe programi kyçet.
+const MAX_OFFLINE_MS = Number(process.env.TVMH_HUB_MAX_OFFLINE_MS) || 7 * 86400000;
+const CHECK_MS = Number(process.env.TVMH_HUB_CHECK_MS) || 3600000;
 
 // Kërkesat që vijnë nga serveri qendror mbajnë këtë header; paneli lokal i njeh me të.
 const AGENT_SECRET = crypto.randomBytes(24).toString('hex');
@@ -27,9 +30,53 @@ let lastError = null;
 let retryTimer = null;
 let retryDelay = 2000;
 let statusTimer = null;
+let checkTimer = null;
+let lastSeenSaved = 0;
 const streams = new Map();
 
 const cfg = () => db.settings?.hub || null;
+function ensureCfg() {
+  if (!db.settings) db.settings = {};
+  if (!db.settings.hub) db.settings.hub = { url: DEFAULT_URL, username: '', location: '' };
+  return db.settings.hub;
+}
+
+// ---------- Kyçja e programit ----------
+// Arsyet: 'blocked' (admini e bllokoi), 'deleted' (lokali u fshi), 'offline' (s'u lidh me serverin për shumë ditë).
+const lockReason = () => cfg()?.locked || null;
+
+function lock(reason) {
+  const c = ensureCfg();
+  if (c.locked === reason) return;
+  c.locked = reason;
+  save();
+  console.log(`[hub] programi u kyç (${reason})`);
+  if (tvsModule?.setLocked) tvsModule.setLocked(true);
+}
+
+function unlock() {
+  const c = cfg();
+  if (!c?.locked) return;
+  delete c.locked;
+  save();
+  console.log('[hub] programi u zhkyç');
+  if (tvsModule?.setLocked) tvsModule.setLocked(false);
+}
+
+function markSeen(force) {
+  const c = cfg();
+  if (!c) return;
+  c.lastOnline = Date.now();
+  // Ruaje në disk jo më shpesh se çdo 10 minuta.
+  if (force || Date.now() - lastSeenSaved > 600000) { lastSeenSaved = Date.now(); save(); }
+}
+
+function checkOffline() {
+  const c = cfg();
+  if (!c?.required || c.locked || state === 'online') return;
+  const last = c.lastOnline || 0;
+  if (Date.now() - last > MAX_OFFLINE_MS) lock('offline');
+}
 
 function encode(type, id, payload) {
   const p = payload ? Buffer.from(payload) : Buffer.alloc(0);
@@ -94,6 +141,7 @@ function onBinary(buf) {
 // ---------- Statusi i TV-ve për panelin e adminit ----------
 function pushStatus() {
   if (!tvsModule || state !== 'online') return;
+  markSeen();
   try {
     const list = tvsModule.list().map((tv) => ({
       name: tv.name,
@@ -134,10 +182,14 @@ function connect() {
         lastError = null;
         retryDelay = 2000;
         if (msg.name && c.location !== msg.name) { c.location = msg.name; save(); }
+        c.required = true;
+        markSeen(true);
+        unlock();
         console.log(`[hub] u lidh me ${c.url} si ${c.username}`);
         pushStatus();
       } else if (msg.t === 'error') {
         state = msg.code === 'blocked' ? 'blocked' : 'revoked';
+        if (msg.code === 'blocked') lock('blocked');
       }
       return;
     }
@@ -146,15 +198,16 @@ function connect() {
   socket.onclose = (ev) => {
     if (ws === socket) ws = null;
     closeStreams();
-    if (ev.code === 4001) {
-      // Token-i u anulua (PC-ja u shkëput nga admini ose lokali u fshi).
+    if (ev.code === 4001 || ev.code === 4004) {
+      // Token-i u anulua: 4001 = PC-ja u shkëput nga admini, 4004 = lokali u fshi.
       state = 'revoked';
       const cur = cfg();
       if (cur) { delete cur.token; save(); }
+      if (ev.code === 4004) lock('deleted');
       console.log('[hub] lidhja u anulua nga serveri');
       return;
     }
-    if (ev.code === 4003) state = 'blocked';
+    if (ev.code === 4003) { state = 'blocked'; lock('blocked'); }
     else if (state !== 'off') state = 'offline';
     if (ev.code === 4002) return scheduleRetry(30000); // një PC tjetër u lidh me të njëjtin lokal
     scheduleRetry();
@@ -186,6 +239,9 @@ function status() {
     linked: !!c?.token,
     state,
     error: lastError,
+    locked: c?.locked || null,
+    lastOnline: c?.lastOnline || null,
+    maxOfflineDays: Math.round(MAX_OFFLINE_MS / 86400000),
   };
 }
 
@@ -212,7 +268,11 @@ async function link({ url, username, password }) {
   }
   disconnectSocket();
   if (!db.settings) db.settings = {};
-  db.settings.hub = { url: base, username: data.username, location: data.name, token: data.token };
+  const prev = db.settings.hub || {};
+  db.settings.hub = {
+    url: base, username: data.username, location: data.name, token: data.token,
+    required: true, lastOnline: Date.now(), ...(prev.locked ? { locked: prev.locked } : {}),
+  };
   save();
   retryDelay = 2000;
   connect();
@@ -220,6 +280,8 @@ async function link({ url, username, password }) {
 }
 
 function unlink() {
+  // Gjatë kyçjes PC-ja nuk shkëputet dot vetë (ndryshe bllokimi anashkalohet).
+  if (lockReason()) throw new AppError('hub_locked');
   disconnectSocket();
   if (db.settings?.hub) { delete db.settings.hub.token; db.settings.hub.location = ''; save(); }
   state = 'off';
@@ -233,7 +295,15 @@ function start(opts) {
   clearInterval(statusTimer);
   statusTimer = setInterval(pushStatus, Number(process.env.TVMH_HUB_STATUS_MS) || 15000);
   statusTimer.unref?.();
-  if (cfg()?.token) connect();
+  // PC-të e lidhura para v1.2.1 nuk e kanë "required": mjafton që të kenë token.
+  const c = cfg();
+  if (c?.token && !c.required) { c.required = true; c.lastOnline = c.lastOnline || Date.now(); save(); }
+  if (c?.locked && tvsModule?.setLocked) tvsModule.setLocked(true);
+  clearInterval(checkTimer);
+  checkTimer = setInterval(checkOffline, CHECK_MS);
+  checkTimer.unref?.();
+  checkOffline();
+  if (c?.token) connect();
 }
 
-module.exports = { start, status, link, unlink, AGENT_SECRET, DEFAULT_URL };
+module.exports = { start, status, link, unlink, lockReason, AGENT_SECRET, DEFAULT_URL };

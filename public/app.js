@@ -33,6 +33,10 @@ async function api(url, opts = {}) {
     location.href = '/login.html';
     throw new Error(t('login.title'));
   }
+  if (res.status === 423 && data.locked) {
+    location.href = '/locked.html';
+    throw new Error(data.error);
+  }
   if (!res.ok) throw new Error(data.error || `${t('status.error')} ${res.status}`);
   return data;
 }
@@ -377,6 +381,7 @@ function uploadFiles(files) {
     bar.hidden = true;
     bar.firstElementChild.style.width = '0';
     if (xhr.status === 401) { location.href = '/login.html'; return; }
+    if (xhr.status === 423) { location.href = '/locked.html'; return; }
     try {
       const r = JSON.parse(xhr.responseText);
       if (r.added?.length) toast(t('toast.uploaded', { n: r.added.length }), 'ok');

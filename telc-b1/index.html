@@ -1,0 +1,414 @@
+<title>Test telc Deutsch B1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: study tool, calm and exam-like
+   IDEA the printed exam booklet with its pencil-marked answer sheet (Antwortbogen)
+   PICTURE the live answer sheet: all 60 items as cells that fill as you answer, green/red after grading
+   COLOUR paper white ground, deep ink navy, pencil yellow for marks, green/red for grading
+   TYPE Archivo 800 display + Source Sans 3 text
+   LAYOUT laptop: title + overview left, answer sheet right; phone: title, sheet, sections stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1426);--paper:light-dark(#f6f5ef,#171d33);--ink:light-dark(#141a33,#e8eaf4);--mute:light-dark(#555b72,#a2a8bf);--line:light-dark(#d9d8cf,#2b3352);--mark:light-dark(#ffd23f,#ffd23f);--markink:#141a33;--navy:light-dark(#1f2f6b,#8fa4ff);--ok:light-dark(#1d8a4e,#4fd08a);--bad:light-dark(#c8352b,#ff6b5e);--okbg:light-dark(#e3f4ea,#16352a);--badbg:light-dark(#fbe6e3,#3a1e1e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 "Source Sans 3",system-ui,sans-serif;margin:0;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(34px,5vw,50px);font-weight:800}
+h2{font-size:clamp(26px,3.4vw,34px);font-weight:800}
+h3{font-size:20px;font-weight:700;margin-top:28px}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--ink);color:var(--bg);padding-block:10px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--ink);z-index:6}
+.top .wrap{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tab{background:none;border:0;color:inherit;font:600 15px "Source Sans 3",sans-serif;padding:9px 12px;border-radius:8px;cursor:pointer;opacity:.75;min-height:40px}
+.tab:hover{opacity:1;background:color-mix(in srgb,var(--bg) 12%,transparent)}
+.tab[aria-current=true]{opacity:1;background:var(--mark);color:var(--markink)}
+.timer{margin-left:auto;font:700 15px Archivo,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;padding:6px 10px;border:1px solid color-mix(in srgb,var(--bg) 35%,transparent);border-radius:8px}
+.timer.low{background:var(--bad);border-color:var(--bad);color:#fff}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,56px);align-items:start}
+.lead{font-size:19px;color:var(--mute);margin:14px 0 22px;max-width:36em}
+.parts{display:grid;gap:0;border-top:1px solid var(--line)}
+.part{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.part b{font-family:Archivo,sans-serif}
+.part span{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:8px;font:700 16px "Source Sans 3",sans-serif;padding:12px 20px;min-height:46px;border-radius:10px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn:hover{filter:brightness(1.15)}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.y{background:var(--mark);border-color:var(--mark);color:var(--markink)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,26px)}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet small{color:var(--mute);font-size:14px}
+.grp{margin-top:14px}
+.grp>div:first-child{font:600 14px "Source Sans 3",sans-serif;color:var(--mute);margin-bottom:6px}
+.cells{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
+.cell{aspect-ratio:1.25;border:1.5px solid var(--line);border-radius:6px;display:grid;place-items:center;font:700 13px Archivo,sans-serif;color:var(--mute);background:var(--bg);cursor:pointer;padding:0}
+.cell.on{background:var(--mark);border-color:var(--mark);color:var(--markink)}
+.cell.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.cell.no{background:var(--bad);border-color:var(--bad);color:#fff}
+.meter{height:10px;background:var(--line);border-radius:5px;margin-top:16px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--navy);transition:width .3s}
+.note{font-size:15px;color:var(--mute);margin-top:10px}
+.intro{background:var(--paper);border-left:4px solid var(--navy);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0 6px;font-size:16px}
+.intro i{display:block;color:var(--mute);font-size:15px;margin-top:4px}
+.text{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0}
+.text p{margin:0 0 10px}.text p:last-child{margin:0}
+.q{border-bottom:1px solid var(--line);padding:14px 0}
+.qn{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:7px;background:var(--ink);color:var(--bg);font:700 14px Archivo,sans-serif;margin-right:10px;padding:0 6px}
+.opts{display:grid;gap:6px;margin-top:10px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:var(--bg)}
+.opt:hover{border-color:var(--navy)}
+.opt input{margin-top:5px;accent-color:var(--navy);width:18px;height:18px;flex:none}
+.opt.sel{border-color:var(--navy);background:color-mix(in srgb,var(--navy) 8%,var(--bg))}
+.opt.right{border-color:var(--ok);background:var(--okbg)}
+.opt.wrong{border-color:var(--bad);background:var(--badbg)}
+select{font:16px "Source Sans 3",sans-serif;padding:9px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);min-height:44px;max-width:100%}
+.match{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.heads{position:sticky;top:76px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:16px}
+.heads div{padding:4px 0;border-bottom:1px dashed var(--line)}.heads div:last-child{border:0}
+.heads b{display:inline-block;width:26px;font-family:Archivo,sans-serif}
+.mq{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.mq .head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}
+.fb{font-size:15px;font-weight:600;margin-top:6px}
+.fb.ok{color:var(--ok)}.fb.no{color:var(--bad)}
+.ads{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin:12px 0}
+.ad{border:1.5px solid var(--ink);border-radius:4px;padding:12px 14px;font-size:15px;background:var(--bg)}
+.ad b{font-family:Archivo,sans-serif;display:block;margin-bottom:4px;font-size:16px}
+.ad .k{float:right;background:var(--ink);color:var(--bg);font:700 13px Archivo,sans-serif;border-radius:4px;padding:1px 7px}
+.gap{display:inline-block;margin:2px 2px;vertical-align:middle}
+.gap select{min-height:36px;padding:4px 6px;font-size:15px;font-weight:600}
+.gap.ok select{border-color:var(--ok);background:var(--okbg)}
+.gap.no select{border-color:var(--bad);background:var(--badbg)}
+.gtext{line-height:2.25}
+.bank{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.bank span{border:1px solid var(--line);border-radius:6px;padding:3px 9px;font:600 14px Archivo,sans-serif;background:var(--paper)}
+.bank span.used{opacity:.4;text-decoration:line-through}
+.rf{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.rf button{font:700 15px "Source Sans 3",sans-serif;padding:8px 16px;min-height:42px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);cursor:pointer}
+.rf button.sel{background:var(--navy);border-color:var(--navy);color:var(--bg)}
+.rf button.right{background:var(--ok);border-color:var(--ok);color:#fff}
+.rf button.wrong{background:var(--bad);border-color:var(--bad);color:#fff}
+.player{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;margin:12px 0}
+.player .btn{background:var(--mark);border-color:var(--mark);color:var(--markink);padding:8px 16px;min-height:42px}
+.player .btn[disabled]{opacity:.4;cursor:not-allowed}
+.player .btn.stop{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+.tri{width:0;height:0;border-left:11px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent}
+.wave{display:flex;gap:3px;align-items:end;height:22px}
+.wave i{width:4px;background:var(--mark);border-radius:2px;height:5px}
+.playing .wave i{animation:w .9s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}.wave i:nth-child(5){animation-delay:.6s}
+@keyframes w{0%,100%{height:5px}50%{height:22px}}
+@media(prefers-reduced-motion:reduce){.playing .wave i{animation:none;height:14px}}
+details{margin-top:8px}summary{cursor:pointer;color:var(--navy);font-weight:600}
+textarea{width:100%;min-height:300px;font:17px/1.6 "Source Sans 3",sans-serif;padding:14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);resize:vertical}
+.tasks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}
+.task{border:2px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;background:var(--bg);text-align:left;color:var(--ink);font:inherit}
+.task.sel{border-color:var(--navy);background:color-mix(in srgb,var(--navy) 7%,var(--bg))}
+.task ul{margin:8px 0 0;padding-left:20px}
+.wc{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px;color:var(--mute);margin-top:6px}
+.crit{display:grid;gap:10px;margin-top:12px}
+.crit label{display:grid;grid-template-columns:minmax(0,1fr) 150px 52px;gap:12px;align-items:center;font-size:16px}
+.crit input{accent-color:var(--navy)}
+.crit output{font:700 16px Archivo,sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+.score{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.big{font:800 clamp(64px,10vw,104px)/1 Archivo,sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.big small{font-size:.32em;color:var(--mute);letter-spacing:0}
+.verdict{display:inline-block;margin-top:12px;padding:6px 14px;border-radius:8px;font:700 17px Archivo,sans-serif}
+.verdict.ok{background:var(--ok);color:#fff}.verdict.no{background:var(--bad);color:#fff}
+.bars{display:grid;gap:12px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;font-size:16px}
+.bar .tr{height:16px;background:var(--line);border-radius:4px;position:relative;overflow:hidden}
+.bar .tr i{position:absolute;inset:0 auto 0 0;background:var(--navy);border-radius:4px}
+.bar .tr .p60{position:absolute;top:-2px;bottom:-2px;left:60%;width:2px;background:var(--ink)}
+.bar span{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.foot{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+.secnav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:30px;padding-top:18px;border-top:1px solid var(--line)}
+@media(max-width:900px){.hero,.score,.match{grid-template-columns:minmax(0,1fr)}.heads{position:static}}
+@media(max-width:600px){body{font-size:16px}.tab{padding:8px 9px;font-size:14px}.tasks{grid-template-columns:minmax(0,1fr)}.crit label{grid-template-columns:minmax(0,1fr) 52px}.crit label input{grid-column:1/-1;grid-row:2}.cells{gap:4px}.bar{grid-template-columns:minmax(0,1fr) max-content}.bar .tr{grid-column:1/-1;grid-row:2}}
+</style>
+
+<nav class="band top" aria-label="Seksionet"><div class="wrap" id="nav"></div></nav>
+<main id="app"></main>
+<footer class="band foot"><div class="wrap">Test ushtrimor jozyrtar, i ndërtuar sipas strukturës së provimit telc Deutsch B1 (pjesa me shkrim). Tekstet janë origjinale. Përgjigjet ruhen vetëm në këtë shfletues.</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- CONTENT ---------- */
+const L1={heads:{a:"Neue Radwege sollen die Innenstadt entlasten",b:"Stadtbibliothek öffnet auch am Sonntag",c:"Immer mehr Senioren lernen den Umgang mit dem Smartphone",d:"Hitzewelle: Freibäder verlängern Öffnungszeiten",e:"Schüler gründen eigene Firma",f:"Preise für Bus und Bahn steigen ab Januar",g:"Wochenmarkt zieht auf den Rathausplatz um",h:"Weniger Abfall durch Tauschladen",i:"Kostenlose Deutschkurse für Eltern",j:"Stadt sucht freiwillige Helfer für Sportfest"},
+texts:[
+{n:1,a:"c",t:"Im Gemeindezentrum Nord treffen sich jeden Dienstag Männer und Frauen über 65. Jugendliche aus dem Gymnasium erklären ihnen, wie man Fotos verschickt, Videoanrufe macht oder online einen Arzttermin bucht. Das Angebot ist so beliebt, dass ab nächstem Monat ein zweiter Termin am Donnerstag dazukommt."},
+{n:2,a:"d",t:"Wegen der anhaltend hohen Temperaturen haben die städtischen Bäder beschlossen, bis Ende August erst um 21 Uhr zu schließen statt wie bisher um 19 Uhr. Frühschwimmer dürfen sich ebenfalls freuen: Die Kassen öffnen schon um 7 Uhr."},
+{n:3,a:"h",t:"Im Stadtteil Süd gibt es seit März einen „Umsonstladen“. Wer Kleidung, Bücher oder Küchengeräte nicht mehr braucht, bringt sie vorbei; andere dürfen sie kostenlos mitnehmen. Nach einem halben Jahr zieht der Verein eine positive Bilanz: Deutlich weniger brauchbare Dinge landen im Müll."},
+{n:4,a:"g",t:"Ab dem 1. Oktober finden die Bauern und Händler ihre Kunden nicht mehr auf dem Parkplatz am Bahnhof. Weil dort ein Parkhaus gebaut wird, stehen die Stände mittwochs und samstags künftig direkt vor dem Rathaus."},
+{n:5,a:"e",t:"Zehn Jugendliche der Realschule am Park verkaufen seit einigen Monaten selbst genähte Taschen aus alten LKW-Planen. Sie kümmern sich selbst um Einkauf, Werbung und Buchhaltung. Mit dem Gewinn wollen sie ihre Klassenfahrt finanzieren."}]};
+
+const L2={text:["Seit einem Jahr arbeiten die 45 Angestellten der Softwarefirma Lenz in Kassel nur noch vier Tage pro Woche – bei gleichem Gehalt. Die Idee kam von Geschäftsführerin Martina Lenz selbst. „Viele unserer Mitarbeiter waren erschöpft, einige wurden häufig krank“, erzählt sie. „Gleichzeitig fanden wir kaum neue Fachkräfte.“",
+"Zunächst war das Modell als Test für sechs Monate geplant. Die Mitarbeiter durften selbst wählen, ob sie montags oder freitags frei haben wollten. Damit die Kunden trotzdem an fünf Tagen jemanden erreichen, mussten die Teams ihre Arbeit neu organisieren: Besprechungen wurden kürzer, E-Mails seltener. „Am Anfang war das stressig“, gibt Programmierer Jonas Weber zu. „Wir mussten lernen, uns besser zu konzentrieren.“ Inzwischen ist er begeistert. Den freien Freitag nutzt er für seine Familie und für Sport.",
+"Nach dem Test zeigte eine Umfrage, dass 90 Prozent der Belegschaft das Modell behalten wollten. Auch die Zahlen überzeugten: Die Krankheitstage gingen um ein Drittel zurück, der Umsatz blieb stabil. Und auf eine Stellenanzeige meldeten sich plötzlich über hundert Bewerber.",
+"Ganz ohne Probleme ist das Modell allerdings nicht. Einige Kunden beschwerten sich anfangs, dass ihr gewohnter Ansprechpartner nicht immer da war. Außerdem könnten nicht alle Betriebe das Konzept einfach übernehmen, meint Lenz. „In einem Krankenhaus oder einem Supermarkt ist das sicher schwieriger.“ Trotzdem haben sich schon mehrere Unternehmen aus der Region bei ihr gemeldet, um sich beraten zu lassen."],
+qs:[
+{n:6,q:"Warum hat Frau Lenz die Vier-Tage-Woche eingeführt?",o:{a:"Weil die Mitarbeiter mehr Geld verdienen wollten.",b:"Weil viele Mitarbeiter müde waren und neue Fachkräfte fehlten.",c:"Weil die Firma Kosten sparen musste."},a:"b"},
+{n:7,q:"Wie wurde der freie Tag festgelegt?",o:{a:"Jeder konnte zwischen Montag und Freitag wählen.",b:"Alle Mitarbeiter haben freitags frei.",c:"Die Chefin bestimmt den freien Tag für jedes Team."},a:"a"},
+{n:8,q:"Was sagt Jonas Weber über die erste Zeit?",o:{a:"Er war sofort begeistert.",b:"Er wollte lieber wieder fünf Tage arbeiten.",c:"Er musste sich an eine neue Arbeitsweise gewöhnen."},a:"c"},
+{n:9,q:"Welches Ergebnis hatte der Test?",o:{a:"Die Firma verdiente deutlich mehr Geld.",b:"Die Mitarbeiter waren seltener krank.",c:"Ein Drittel der Mitarbeiter war dagegen."},a:"b"},
+{n:10,q:"Was meint Frau Lenz über andere Betriebe?",o:{a:"Das Modell passt nicht für jede Branche.",b:"Alle Firmen sollten das Modell sofort übernehmen.",c:"Sie hat keine Zeit, andere Firmen zu beraten."},a:"a"}]};
+
+const L3={ads:{
+a:["Naturerlebnistag im Stadtwald","Für Familien mit Kindern ab 5 Jahren: Spurensuche, Baumhaus bauen, Picknick. Jeden Samstag und Sonntag, 10–15 Uhr. Treffpunkt: Waldparkplatz Ost."],
+b:["Hausgeräte-Service Krüger","Waschmaschine, Kühlschrank oder Herd kaputt? Wir reparieren alle Marken – schnell und zuverlässig. Anfahrt im Stadtgebiet kostenlos. Tel. 0561 555 2041"],
+c:["Volkshochschule: Spanisch A1","Für Anfänger ohne Vorkenntnisse. Montag und Mittwoch, 19:00–20:30 Uhr. 12 Termine, 96 €. Anmeldung online."],
+d:["Restaurant & Club Mondschein","Feiern Sie bei uns! Elegantes 3-Gänge-Menü ab 19 Uhr, ab 23 Uhr legt unser DJ auf – Tanzfläche für bis zu 200 Gäste."],
+e:["Studenten helfen","Streichen, Tapezieren, kleine Renovierungen: Wir sind schnell, sauber und günstig. 18 € pro Stunde. Kostenlose Beratung vor Ort."],
+f:["Bäckerei Hofmann sucht Aushilfe","Für den Verkauf am Samstag und Sonntag, jeweils 6–12 Uhr. Gute Bezahlung, nettes Team. Bewerbung im Laden."],
+g:["Café Miteinander","Unser Treffpunkt für Menschen ab 60: jeden Donnerstag Kaffee, Kuchen, Gesellschaftsspiele und einmal im Monat ein gemeinsamer Ausflug."],
+h:["Fahrradbörse am Marktplatz","Samstag, 9–13 Uhr: Kaufen und verkaufen Sie gebrauchte Fahrräder. Verkäufer zahlen nur 5 € Standgebühr."],
+i:["Rückenschule im Gesundheitszentrum","Kräftigende Übungen gegen Rückenschmerzen in kleinen Gruppen. Viele Krankenkassen übernehmen die Kosten."],
+j:["Sprachschule Lingua","Spanisch-Intensivkurs: in zwei Wochen fit für den Urlaub! Montag bis Freitag, 9–12 Uhr."],
+k:["Fotokurs für Einsteiger","Lernen Sie, mit Ihrer eigenen Kamera bessere Bilder zu machen. Vier Abende, Kamera bitte mitbringen."],
+l:["Elektro Schmidt","Neue Digitalkameras der Top-Marken – diese Woche 20 % reduziert! Nur solange der Vorrat reicht."]},
+sits:[
+{n:11,t:"Sie möchten am Wochenende mit Ihren Kindern (6 und 9 Jahre) etwas in der Natur unternehmen.",a:"a"},
+{n:12,t:"Ihre Waschmaschine funktioniert nicht mehr. Sie suchen jemanden, der sie repariert.",a:"b"},
+{n:13,t:"Sie möchten Spanisch lernen, haben aber nur abends Zeit.",a:"c"},
+{n:14,t:"Sie suchen eine gebrauchte Kamera, die nicht viel kostet.",a:"x"},
+{n:15,t:"Ein Freund hat Geburtstag. Sie möchten mit ihm schick essen gehen und danach tanzen.",a:"d"},
+{n:16,t:"Sie möchten Ihre Wohnung neu streichen und brauchen dabei Hilfe.",a:"e"},
+{n:17,t:"Sie suchen einen Nebenjob am Wochenende.",a:"f"},
+{n:18,t:"Ihre Mutter (70) möchte gern andere Menschen in ihrem Alter kennenlernen.",a:"g"},
+{n:19,t:"Sie möchten Ihr altes Fahrrad verkaufen.",a:"h"},
+{n:20,t:"Sie haben oft Rückenschmerzen und möchten etwas dagegen tun.",a:"i"}]};
+
+const S1={parts:["Liebe Sabine,\nvielen Dank für deine Einladung ",21," deiner Geburtstagsparty. Das ist sehr nett ",22," dir, und ich komme natürlich gern! Leider kann ich erst gegen 21 Uhr da sein, ",23," ich bis 20 Uhr arbeiten muss. Soll ich etwas zum Essen mitbringen? Ich könnte einen Nudelsalat machen, ",24," du möchtest.\nIch habe gehört, dass auch Thomas kommt. Ich habe ",25," schon seit zwei Jahren nicht mehr gesehen! Weißt du, ",26," er noch in Hamburg wohnt?\nÜbrigens habe ich mir letzte Woche ein neues Auto ",27,". Wenn du willst, kann ich dich nach der Party nach Hause ",28,". Dann musst du nicht ",29," Taxi nehmen.\nBis Samstag! Ich freue mich schon ",30," dich.\nLiebe Grüße\nAnna"],
+o:{21:{a:"für",b:"zu",c:"an",k:"b"},22:{a:"von",b:"mit",c:"bei",k:"a"},23:{a:"weil",b:"deshalb",c:"trotzdem",k:"a"},24:{a:"ob",b:"wenn",c:"dass",k:"b"},25:{a:"ihn",b:"ihm",c:"er",k:"a"},26:{a:"wenn",b:"ob",c:"was",k:"b"},27:{a:"gekauft",b:"kaufen",c:"zu kaufen",k:"a"},28:{a:"fahren",b:"gefahren",c:"zu fahren",k:"a"},29:{a:"ein",b:"einen",c:"einem",k:"a"},30:{a:"über",b:"auf",c:"für",k:"b"}}};
+
+const S2={bank:{a:"AM",b:"AN",c:"AUF",d:"BEI",e:"BEIM",f:"BEREITS",g:"DASS",h:"DENEN",i:"DIE",j:"FREUEN",k:"HOFFEN",l:"IN",m:"OB",n:"UM",o:"WENN"},
+key:{31:"a",32:"n",33:"i",34:"d",35:"f",36:"l",37:"j",38:"g",39:"o",40:"e"},
+parts:["Liebe Mitglieder,\nwie jedes Jahr feiern wir im Juni unser Sommerfest. Dieses Jahr treffen wir uns ",31," Samstag, dem 14. Juni, auf dem Sportplatz. Das Fest beginnt ",32," 14 Uhr mit einem Fußballspiel der Kinder. Danach gibt es Kaffee und Kuchen. Wir suchen noch Mitglieder, ",33," einen Kuchen backen können. Bitte melden Sie sich ",34," Frau Berger im Büro. Am Abend wird gegrillt. Für Getränke ist ",35," gesorgt; wer möchte, kann gern einen Salat mitbringen. Bei schlechtem Wetter findet das Fest ",36," der Sporthalle statt. Wir ",37," uns über viele Besucher!\nAußerdem möchten wir Sie darauf hinweisen, ",38," die Mitgliedsbeiträge ab Juli leicht steigen. Der Grund dafür sind die höheren Kosten für Strom und Wasser. ",39," Sie Fragen dazu haben, können Sie sich jederzeit an den Vorstand wenden. Wir hoffen auf Ihr Verständnis und freuen uns, Sie ",40," Fest zu sehen.\nIhr Vorstand"]};
+
+const H1=[
+{n:41,s:"Im Süden gibt es morgen Nachmittag Gewitter.",a:"r",t:"Und nun das Wetter. Morgen bleibt es im Norden trocken und sonnig, bei Temperaturen bis 24 Grad. Im Süden ziehen am Nachmittag Gewitter auf. Am Wochenende wird es überall deutlich kühler."},
+{n:42,s:"Der Zug nach Berlin fährt pünktlich von Gleis 7 ab.",a:"f",t:"Achtung, eine Durchsage für die Fahrgäste des ICE 578 nach Berlin. Ihr Zug fährt heute nicht von Gleis 7, sondern von Gleis 12 ab. Die Abfahrt verzögert sich um etwa zehn Minuten."},
+{n:43,s:"Autofahrer sollen die Autobahn bei Kassel-Nord verlassen.",a:"r",t:"Eine Verkehrsmeldung. Auf der A7 zwischen Kassel und Göttingen gibt es nach einem Unfall acht Kilometer Stau. Die Polizei empfiehlt, die Autobahn bei Kassel-Nord zu verlassen."},
+{n:44,s:"Alle Besucher können die Ausstellung kostenlos besuchen.",a:"f",t:"Das Stadtmuseum zeigt ab nächstem Dienstag eine Ausstellung über die Geschichte des Fahrrads. Für Schulklassen ist der Eintritt frei, alle anderen Besucher zahlen sechs Euro."},
+{n:45,s:"Der Supermarkt hat heute kürzer geöffnet als sonst.",a:"r",t:"Liebe Kundinnen und Kunden, unser Markt schließt heute ausnahmsweise schon um 18 Uhr. Ab morgen gelten wieder unsere normalen Öffnungszeiten bis 22 Uhr."}];
+
+const H2={lines:[
+["M","Herzlich willkommen zu unserer Sendung „Menschen in der Stadt“. Heute ist Frau Keller bei uns im Studio. Frau Keller, Sie leiten seit drei Jahren das Repair-Café im Stadtteil Linden. Was ist das eigentlich?"],
+["K","Guten Tag. Also, ein Repair-Café ist ein Treffpunkt, zu dem man kaputte Sachen mitbringen kann, zum Beispiel einen Toaster, eine Lampe oder eine Hose. Unsere Helfer reparieren die Dinge dann zusammen mit den Besuchern."],
+["M","Und was kostet das?"],
+["K","Die Reparatur selbst ist kostenlos. Wir freuen uns aber über eine kleine Spende für Werkzeug. Ersatzteile müssen die Besucher manchmal selbst kaufen."],
+["M","Wer sind denn die Helfer?"],
+["K","Das sind alles Ehrenamtliche, also niemand bekommt Geld. Viele sind Rentner, die früher als Elektriker oder Schneiderin gearbeitet haben. Aber wir haben auch zwei Studenten, die sich super mit Handys und Computern auskennen."],
+["M","Wie sind Sie selbst auf die Idee gekommen?"],
+["K","Ich habe im Urlaub in den Niederlanden ein Repair-Café besucht und war sofort begeistert. Zurück in Deutschland habe ich dann ein paar Nachbarn gefragt, ob sie mitmachen wollen."],
+["M","Wann hat das Café geöffnet?"],
+["K","Wir treffen uns jeden ersten Samstag im Monat von 10 bis 14 Uhr im Gemeindehaus. Einen Termin braucht man nicht, man kommt einfach vorbei. Manchmal muss man allerdings ein bisschen warten."],
+["M","Klappt denn jede Reparatur?"],
+["K","Nein, leider nicht. Ungefähr zwei Drittel der Sachen können wir reparieren. Bei manchen Geräten fehlen Ersatzteile, oder die Reparatur ist zu kompliziert."],
+["M","Was ist Ihnen besonders wichtig?"],
+["K","Dass die Leute nicht nur zuschauen, sondern mithelfen. Viele lernen dabei, kleinere Sachen später selbst zu reparieren. Und natürlich, dass weniger im Müll landet."],
+["M","Haben Sie Pläne für die Zukunft?"],
+["K","Ja, wir möchten ab nächstem Jahr auch Kurse für Kinder anbieten. Dafür suchen wir aber noch einen größeren Raum."],
+["M","Vielen Dank für das Gespräch, Frau Keller."]],
+qs:[
+{n:46,s:"Frau Keller leitet das Repair-Café seit drei Jahren.",a:"r"},
+{n:47,s:"Für eine Reparatur muss man einen festen Preis bezahlen.",a:"f"},
+{n:48,s:"Die Helfer bekommen für ihre Arbeit kein Geld.",a:"r"},
+{n:49,s:"Alle Helfer sind schon im Ruhestand.",a:"f"},
+{n:50,s:"Frau Keller hatte die Idee nach einer Reise ins Ausland.",a:"r"},
+{n:51,s:"Das Repair-Café ist jeden Samstag geöffnet.",a:"f"},
+{n:52,s:"Man muss vorher einen Termin vereinbaren.",a:"f"},
+{n:53,s:"Etwa zwei Drittel der Sachen können repariert werden.",a:"r"},
+{n:54,s:"Frau Keller möchte, dass die Besucher selbst mitarbeiten.",a:"r"},
+{n:55,s:"Die Kurse für Kinder beginnen schon nächsten Monat.",a:"f"}]};
+
+const H3=[
+{n:56,s:"Petra möchte das Treffen auf Freitag verschieben.",a:"r",t:"Hallo Markus, hier ist Petra. Unser Treffen morgen muss leider ausfallen, mein Sohn ist krank. Können wir uns stattdessen am Freitag um die gleiche Zeit treffen? Ruf mich bitte zurück. Tschüss!"},
+{n:57,s:"Man muss vor dem Gespräch in der Praxis nüchtern sein.",a:"f",t:"Guten Tag, hier ist die Praxis Doktor Hoffmann. Ihre Blutwerte sind da. Bitte kommen Sie nächste Woche zu einem Gespräch vorbei. Sie müssen dafür nicht nüchtern sein. Auf Wiederhören."},
+{n:58,s:"Das Angebot für Laufschuhe gilt den ganzen Tag.",a:"f",t:"Liebe Kunden, in unserer Sportabteilung im dritten Stock bekommen Sie heute alle Laufschuhe zum halben Preis. Das Angebot gilt nur bis 16 Uhr."},
+{n:59,s:"Man kann das Fahrrad ab morgen abholen.",a:"r",t:"Hallo, hier ist Jens vom Fahrradladen Speiche. Ihr Fahrrad ist fertig. Sie können es ab morgen um neun Uhr abholen. Die Reparatur kostet 45 Euro."},
+{n:60,s:"Am Montagnachmittag gibt es in der Goethestraße kein Wasser.",a:"f",t:"Hier ist die automatische Ansage der Stadtwerke. Wegen Bauarbeiten gibt es am Montag zwischen 8 und 12 Uhr in der Goethestraße kein Wasser. Wir bitten um Ihr Verständnis."}];
+
+const W={
+A:{t:"Brief an einen Freund",d:"Ihr Freund Paul hat Ihnen geschrieben: Er ist vor einem Monat nach Leipzig umgezogen, weil er dort eine neue Stelle gefunden hat. Er kennt noch niemanden und fühlt sich manchmal allein. Antworten Sie ihm.",p:["Grund für Ihr Schreiben","Ihre eigenen Erfahrungen mit einem Umzug","Tipps, wie man neue Leute kennenlernt","Einen Besuch vorschlagen"],
+m:"Lieber Paul,\n\nvielen Dank für deine E-Mail. Ich habe mich sehr gefreut, von dir zu hören, und ich gratuliere dir herzlich zur neuen Stelle!\n\nIch kann gut verstehen, wie du dich fühlst. Als ich vor zwei Jahren nach Köln gezogen bin, war es am Anfang auch schwer für mich: Ich hatte viel Stress mit der Wohnung und kannte niemanden. Aber nach ein paar Wochen habe ich mich wohlgefühlt.\n\nMein Tipp: Melde dich in einem Sportverein oder einem Kurs an. So lernst du schnell neue Leute kennen. Außerdem kannst du deine Kollegen einmal zum Essen einladen.\n\nIch würde dich gern im nächsten Monat besuchen. Passt dir vielleicht das Wochenende vom 12. bis 14.? Dann kannst du mir deine neue Stadt zeigen.\n\nSchreib mir bald, ob das geht!\n\nViele Grüße\nAlex"},
+B:{t:"Beschwerde an eine Sprachschule",d:"Sie besuchen seit sechs Wochen einen Deutschkurs am Abend. In der Anzeige stand: „Kleine Gruppen, max. 12 Personen, erfahrene Lehrkräfte“. Sie sind sehr unzufrieden. Schreiben Sie an die Sprachschule.",p:["Grund für Ihr Schreiben","Problem mit der Gruppengröße","Probleme mit den Lehrkräften und dem Unterricht","Was Sie jetzt von der Schule erwarten"],
+m:"Sehr geehrte Damen und Herren,\n\nseit dem 1. März besuche ich den Deutschkurs B1 am Abend in Ihrer Sprachschule. Leider bin ich mit dem Kurs sehr unzufrieden und möchte mich deshalb beschweren.\n\nIn Ihrer Anzeige stand, dass höchstens zwölf Personen in einer Gruppe sind. In meinem Kurs sitzen aber zwanzig Teilnehmer. So habe ich kaum Gelegenheit zu sprechen.\n\nAußerdem hatten wir in sechs Wochen schon drei verschiedene Lehrer, und zweimal ist der Unterricht ganz ausgefallen, ohne dass uns jemand informiert hat.\n\nIch habe für den Kurs 450 Euro bezahlt. Ich erwarte deshalb, dass Sie mir einen Platz in einer kleineren Gruppe anbieten oder einen Teil der Kursgebühr zurückzahlen.\n\nIch bitte Sie, mir bis Ende des Monats zu antworten.\n\nMit freundlichen Grüßen\nAlex Berisha"}};
+const CRIT=[["Përmbajtja: të katër pikat janë trajtuar","Aufgabenbewältigung"],["Komunikimi: përshëndetje, lidhëza, stil i duhur","Kommunikative Gestaltung"],["Saktësia: gramatikë dhe drejtshkrim","Formale Richtigkeit"]];
+
+/* ---------- STRUCTURE & SCORING ---------- */
+const SEC=[
+{id:"lesen",name:"Leseverstehen",short:"Lesen",stage:"ls"},
+{id:"sprach",name:"Sprachbausteine",short:"Sprachbausteine",stage:"ls"},
+{id:"hoeren",name:"Hörverstehen",short:"Hören",stage:"h"},
+{id:"schreiben",name:"Schriftlicher Ausdruck",short:"Schreiben",stage:"w"}];
+const STAGE={ls:{min:90,lbl:"Lesen + Sprachbausteine"},h:{min:30,lbl:"Hören"},w:{min:30,lbl:"Schreiben"}};
+const KEY={},PTS={},GRP=[];
+const add=(label,items,pts)=>{GRP.push({label,from:items[0].n,to:items[items.length-1].n});items.forEach(i=>{KEY[i.n]=i.a;PTS[i.n]=pts})};
+add("Lesen 1",L1.texts,5);add("Lesen 2",L2.qs,5);add("Lesen 3",L3.sits,2.5);
+add("Sprachbausteine 1",Object.entries(S1.o).map(([n,o])=>({n:+n,a:o.k})),1.5);
+add("Sprachbausteine 2",Object.entries(S2.key).map(([n,a])=>({n:+n,a})),1.5);
+add("Hören 1",H1,5);add("Hören 2",H2.qs,2.5);add("Hören 3",H3,5);
+
+/* ---------- STATE ---------- */
+const blank=()=>({view:"start",ans:{},plays:{},stageStart:{},task:"A",text:"",crit:[0,0,0],done:false});
+let S;
+try{S=JSON.parse(localStorage.getItem("telcB1"))||null}catch(e){S=null}
+S=Object.assign(blank(),window.claude?.hot?.data?.S||S||{});
+const save=()=>{try{localStorage.setItem("telcB1",JSON.stringify(S))}catch(e){}};
+window.claude?.hot?.snapshot?.(()=>({S}));
+
+const answered=()=>Object.keys(KEY).filter(n=>S.ans[n]).length;
+const isOk=n=>S.ans[n]===KEY[n];
+const secScore=(a,b)=>{let p=0,m=0;for(let n=a;n<=b;n++){m+=PTS[n];if(isOk(n))p+=PTS[n]}return[p,m]};
+const scores=()=>{const r=secScore(1,20),s=secScore(21,40),h=secScore(41,60),w=[S.crit.reduce((x,y)=>x+y,0)*3,45];return{r,s,h,w,total:r[0]+s[0]+h[0]+w[0]}};
+
+/* ---------- TIMER ---------- */
+const stageOf=v=>SEC.find(s=>s.id===v)?.stage;
+const tick=()=>{const t=$("#timer");if(!t)return;const st=stageOf(S.view);if(!st||S.done){t.hidden=true;return}
+if(!S.stageStart[st]){S.stageStart[st]=Date.now();save()}
+const left=STAGE[st].min*60-Math.floor((Date.now()-S.stageStart[st])/1000);
+const a=Math.abs(left),mm=Math.floor(a/60),ss=String(a%60).padStart(2,"0");
+t.hidden=false;t.textContent=(left<0?"Koha kaloi −":STAGE[st].lbl+" · ")+mm+":"+ss;t.classList.toggle("low",left<300)};
+const timerId=setInterval(tick,1000);
+
+/* ---------- SPEECH ---------- */
+const synth=window.speechSynthesis;
+let voices=[];
+const loadV=()=>{try{voices=synth.getVoices().filter(v=>/^de/i.test(v.lang))}catch(e){voices=[]}};
+if(synth){loadV();synth.onvoiceschanged=loadV}
+let playingId=null;
+const stopAudio=()=>{try{synth&&synth.cancel()}catch(e){}playingId=null;document.querySelectorAll(".player").forEach(p=>p.classList.remove("playing"))};
+const speak=(id,lines)=>{if(!synth)return;stopAudio();playingId=id;const pl=document.querySelector(`.player[data-id="${id}"]`);pl&&pl.classList.add("playing");
+const v0=voices.find(v=>/female|anna|petra|helena|katja|marlene|vicki/i.test(v.name))||voices[0],v1=voices.find(v=>v!==v0)||v0;
+const chunks=[];lines.forEach(([who,t])=>t.split(/(?<=[.!?“])\s+/).forEach(c=>chunks.push([who,c])));
+chunks.forEach(([who,c],i)=>{const u=new SpeechSynthesisUtterance(c);u.lang="de-DE";u.rate=.9;const male=who==="M";u.voice=(male?v1:v0)||null;u.pitch=male&&v1===v0?.8:1.05;
+if(i===chunks.length-1)u.onend=()=>{if(playingId===id)stopAudio()};synth.speak(u)})};
+
+/* ---------- RENDER HELPERS ---------- */
+const fb=n=>S.done?(isOk(n)?`<div class="fb ok">Saktë</div>`:`<div class="fb no">Gabim · përgjigjja e saktë: ${esc(String(KEY[n]).toUpperCase()==="R"?"richtig":KEY[n]==="f"?"falsch":KEY[n])}</div>`):"";
+const intro=(sq,de)=>`<div class="intro">${sq}<i>${de}</i></div>`;
+const rfQ=(it)=>{const v=S.ans[it.n];const cls=x=>S.done?(KEY[it.n]===x?"right":v===x?"wrong":""):(v===x?"sel":"");
+return `<div class="q"><span class="qn">${it.n}</span>${esc(it.s)}<div class="rf"><button data-n="${it.n}" data-v="r" class="${cls("r")}" ${S.done?"disabled":""}>richtig</button><button data-n="${it.n}" data-v="f" class="${cls("f")}" ${S.done?"disabled":""}>falsch</button></div>${fb(it.n)}</div>`};
+const player=(id,label,max,lines)=>{const used=S.plays[id]||0,left=max-used;
+return `<div class="player" data-id="${id}"><div class="wave"><i></i><i></i><i></i><i></i><i></i></div><div style="flex:1 1 160px"><b>${esc(label)}</b><div style="font-size:14px;opacity:.8">${S.done?"Mund ta dëgjosh sa herë të duash":`Mund ta dëgjosh edhe ${left} ${left===1?"herë":"herë"} (si në provim: ${max}×)`}</div></div>
+<button class="btn" data-play="${id}" ${(!synth||(!S.done&&left<=0))?"disabled":""}><span class="tri"></span>Luaj</button><button class="btn stop" data-stop>Ndalo</button></div>
+${!synth?`<div class="note">Ky shfletues nuk lexon zë. Hap transkriptin më poshtë.</div>`:""}
+${(S.done||!synth)?`<details><summary>Transkripti</summary><div class="text">${lines.map(([w,t])=>`<p>${w==="M"?"<b>Moderator:</b> ":w==="K"?"<b>Frau Keller:</b> ":""}${esc(t)}</p>`).join("")}</div></details>`:""}`};
+const secNav=i=>{const p=SEC[i-1],n=SEC[i+1];return `<div class="secnav">${p?`<button class="btn ghost" data-go="${p.id}">‹ ${p.short}</button>`:`<span></span>`}${n?`<button class="btn" data-go="${n.id}">Vazhdo: ${n.short} ›</button>`:`<button class="btn y" data-finish>Përfundo dhe shiko rezultatin</button>`}</div>`};
+
+/* ---------- VIEWS ---------- */
+const sheet=()=>`<div class="sheet"><h3>Fleta e përgjigjeve</h3><small>${S.done?"E gjelbër = saktë, e kuqe = gabim. Kliko një numër për të shkuar tek pyetja.":"Çdo kuti mbushet kur përgjigjesh. Kliko një numër për të shkuar tek pyetja."}</small>
+${GRP.map(g=>{let c="";for(let n=g.from;n<=g.to;n++){const cl=S.done?(isOk(n)?"ok":"no"):(S.ans[n]?"on":"");c+=`<button class="cell ${cl}" data-jump="${n}" aria-label="Pyetja ${n}">${n}</button>`}return `<div class="grp"><div>${g.label}</div><div class="cells">${c}</div></div>`}).join("")}
+<div class="meter"><i style="width:${answered()/60*100}%"></i></div><div class="note">${answered()} nga 60 pyetje të përgjigjura${S.text.trim()?" · letra e shkruar":""}</div></div>`;
+
+const vStart=()=>`<section class="band"><div class="wrap hero"><div>
+<h1>Test ushtrimor telc Deutsch B1</h1>
+<p class="lead">Një provim i plotë me shkrim, me të njëjtën strukturë, kohë dhe pikë si provimi i vërtetë. Pjesa e dëgjimit lexohet me zë nga shfletuesi.</p>
+<div class="parts">
+<div class="part"><b>Leseverstehen</b><span>20 pyetje</span><span>75 pikë</span></div>
+<div class="part"><b>Sprachbausteine</b><span>20 pyetje</span><span>30 pikë</span></div>
+<div class="part"><b>Hörverstehen</b><span>20 pyetje</span><span>75 pikë</span></div>
+<div class="part"><b>Schriftlicher Ausdruck</b><span>1 letër</span><span>45 pikë</span></div>
+</div>
+<p class="note">Kohët: Lesen + Sprachbausteine 90 min, Hören rreth 30 min, Schreiben 30 min. Kalon me të paktën 135 nga 225 pikë (60 %). Provimi gojor nuk përfshihet.</p>
+<div class="row"><button class="btn y" data-go="lesen">${answered()?"Vazhdo testin":"Fillo testin"}</button>${answered()||S.done?`<button class="btn ghost" data-reset>Fillo nga e para</button>`:""}</div>
+</div>${sheet()}</div></section>`;
+
+const vLesen=()=>{const sel=(n,opts)=>`<select data-n="${n}" ${S.done?"disabled":""}><option value="">— zgjidh —</option>${opts.map(o=>`<option value="${o}" ${S.ans[n]===o?"selected":""}>${o==="x"?"x (asnjë)":o}</option>`).join("")}</select>`;
+return `<section class="band"><div class="wrap"><h2>Leseverstehen</h2>
+<h3>Teil 1 · Titujt</h3>${intro("Lexo titujt a–j dhe tekstet 1–5. Cili titull i përshtatet secilit tekst? Çdo titull përdoret vetëm një herë; 5 tituj mbeten.","Lesen Sie die Überschriften und die Texte. Welche Überschrift passt zu welchem Text?")}
+<div class="match"><div class="heads">${Object.entries(L1.heads).map(([k,h])=>`<div><b>${k}</b>${esc(h)}</div>`).join("")}</div><div>
+${L1.texts.map(t=>`<div class="mq" id="q${t.n}"><div class="head"><span class="qn">${t.n}</span>${sel(t.n,Object.keys(L1.heads))}</div><div>${esc(t.t)}</div>${fb(t.n)}</div>`).join("")}</div></div>
+<h3>Teil 2 · Teksti i gjatë</h3>${intro("Lexo tekstin dhe zgjidh përgjigjen e saktë a, b ose c për pyetjet 6–10.","Lesen Sie den Text und lösen Sie die Aufgaben 6–10. Welche Lösung (a, b oder c) ist richtig?")}
+<div class="text"><p><b>Vier Tage arbeiten, fünf Tage bezahlt: Eine Firma macht den Test</b></p>${L2.text.map(p=>`<p>${esc(p)}</p>`).join("")}</div>
+${L2.qs.map(q=>mc(q.n,q.q,q.o)).join("")}
+<h3>Teil 3 · Njoftimet</h3>${intro("Lexo situatat 11–20 dhe njoftimet a–l. Cili njoftim i përshtatet secilës situatë? Për një situatë nuk ka njoftim: atje zgjidh x.","Lesen Sie die Situationen und die Anzeigen. Für eine Situation gibt es keine passende Anzeige. Markieren Sie hier ein x.")}
+<div class="ads">${Object.entries(L3.ads).map(([k,[h,t]])=>`<div class="ad"><span class="k">${k}</span><b>${esc(h)}</b>${esc(t)}</div>`).join("")}</div>
+${L3.sits.map(s=>`<div class="mq" id="q${s.n}"><div class="head"><span><span class="qn">${s.n}</span>${esc(s.t)}</span>${sel(s.n,[...Object.keys(L3.ads),"x"])}</div>${fb(s.n)}</div>`).join("")}
+${secNav(0)}</div></section>`};
+const mc=(n,q,o)=>{const v=S.ans[n];return `<div class="q" id="q${n}"><span class="qn">${n}</span><b>${esc(q)}</b><div class="opts">${Object.entries(o).map(([k,t])=>{const cl=S.done?(KEY[n]===k?"right":v===k?"wrong":""):(v===k?"sel":"");return `<label class="opt ${cl}"><input type="radio" name="r${n}" data-n="${n}" value="${k}" ${v===k?"checked":""} ${S.done?"disabled":""}><span><b>${k})</b> ${esc(t)}</span></label>`}).join("")}</div>${fb(n)}</div>`};
+
+const gtext=(parts,gapFn)=>`<div class="text gtext">${parts.map(p=>typeof p==="number"?gapFn(p):esc(p).replace(/\n/g,"<br>")).join("")}</div>`;
+const gapCls=n=>S.done?(isOk(n)?"ok":"no"):"";
+const vSprach=()=>{const used=Object.values(S.ans);
+return `<section class="band"><div class="wrap"><h2>Sprachbausteine</h2>
+<h3>Teil 1 · Zgjidh fjalën</h3>${intro("Lexo emailin. Për çdo boshllëk 21–30 zgjidh fjalën e duhur (a, b ose c).","Lesen Sie den Text. Welches Wort (a, b oder c) passt in die Lücken 21–30?")}
+${gtext(S1.parts,n=>{const o=S1.o[n];return `<span class="gap ${gapCls(n)}" id="q${n}"><select data-n="${n}" ${S.done?"disabled":""} aria-label="Boshllëku ${n}"><option value="">${n} …</option>${["a","b","c"].map(k=>`<option value="${k}" ${S.ans[n]===k?"selected":""}>${n}: ${esc(o[k])}</option>`).join("")}</select></span>`})}
+${S.done?`<div class="note">Përgjigjet e sakta: ${Object.entries(S1.o).map(([n,o])=>`${n} ${esc(o[o.k])}`).join(" · ")}</div>`:""}
+<h3>Teil 2 · Banka e fjalëve</h3>${intro("Plotëso boshllëqet 31–40 me fjalët a–o. Çdo fjalë përdoret vetëm një herë; 5 fjalë mbeten.","Lesen Sie den Text. Welches Wort (a–o) passt in die Lücken 31–40? Jedes Wort passt nur einmal.")}
+<div class="bank">${Object.entries(S2.bank).map(([k,w])=>`<span class="${used.includes(k)&&Object.keys(S2.key).some(n=>S.ans[n]===k)?"used":""}">${k} ${w}</span>`).join("")}</div>
+${gtext(S2.parts,n=>`<span class="gap ${gapCls(n)}" id="q${n}"><select data-n="${n}" ${S.done?"disabled":""} aria-label="Boshllëku ${n}"><option value="">${n} …</option>${Object.entries(S2.bank).map(([k,w])=>`<option value="${k}" ${S.ans[n]===k?"selected":""}>${n}: ${w.toLowerCase()}</option>`).join("")}</select></span>`)}
+${S.done?`<div class="note">Përgjigjet e sakta: ${Object.entries(S2.key).map(([n,k])=>`${n} ${S2.bank[k].toLowerCase()}`).join(" · ")}</div>`:""}
+${secNav(1)}</div></section>`};
+
+const vHoeren=()=>`<section class="band"><div class="wrap"><h2>Hörverstehen</h2>
+<p class="note">Përdor kufje dhe lexo pohimet para se të shtypësh Luaj. Numri i dëgjimeve është i kufizuar si në provim.</p>
+<h3>Teil 1 · Lajme dhe njoftime</h3>${intro("Do të dëgjosh 5 tekste të shkurtra, secilin një herë. Vendos nëse pohimet 41–45 janë richtig apo falsch.","Sie hören fünf kurze Texte. Sie hören jeden Text einmal.")}
+${H1.map(h=>player("h"+h.n,"Text "+(h.n-40),1,[["",h.t]])+rfQ(h)).join("")}
+<h3>Teil 2 · Interviste</h3>${intro("Do të dëgjosh një interviste në radio dy herë. Vendos nëse pohimet 46–55 janë richtig apo falsch.","Sie hören ein Gespräch. Sie hören das Gespräch zweimal.")}
+${player("h2","Interview: Das Repair-Café",2,H2.lines)}
+${H2.qs.map(rfQ).join("")}
+<h3>Teil 3 · Mesazhe telefonike</h3>${intro("Do të dëgjosh 5 mesazhe të shkurtra, secilin dy herë. Vendos nëse pohimet 56–60 janë richtig apo falsch.","Sie hören fünf kurze Texte. Sie hören jeden Text zweimal.")}
+${H3.map(h=>player("h"+h.n,"Nachricht "+(h.n-55),2,[["",h.t]])+rfQ(h)).join("")}
+${secNav(2)}</div></section>`;
+
+const words=()=>(S.text.trim().match(/\S+/g)||[]).length;
+const vSchreiben=()=>{const T=W[S.task];return `<section class="band"><div class="wrap"><h2>Schriftlicher Ausdruck</h2>
+${intro("Zgjidh një nga dy detyrat dhe shkruaj një letër prej rreth 150 fjalësh. Trajto të katër pikat, mos harro përshëndetjen në fillim dhe në fund.","Wählen Sie Aufgabe A oder B. Schreiben Sie einen Brief (ca. 150 Wörter) und behandeln Sie alle vier Punkte.")}
+<div class="tasks">${Object.entries(W).map(([k,t])=>`<button class="task ${S.task===k?"sel":""}" data-task="${k}" ${S.done?"disabled":""}><b>Aufgabe ${k} · ${esc(t.t)}</b><div style="margin-top:6px">${esc(t.d)}</div><ul>${t.p.map(p=>`<li>${esc(p)}</li>`).join("")}</ul></button>`).join("")}</div>
+<label for="essay"><b>Letra jote (Aufgabe ${S.task})</b></label>
+<textarea id="essay" spellcheck="false" lang="de" ${S.done?"readonly":""} placeholder="${S.task==="A"?"Lieber Paul, …":"Sehr geehrte Damen und Herren, …"}">${esc(S.text)}</textarea>
+<div class="wc"><span id="wc">${words()} fjalë</span><span>Synimi: rreth 150 fjalë</span></div>
+${S.done?`<h3>Vlerëso letrën tënde</h3><p class="note">Krahasoje me shembullin dhe jepi vetes 0–5 për çdo kriter. Çdo pikë vlen ×3 (gjithsej 45).</p>
+<div class="crit">${CRIT.map(([sq,de],i)=>`<label><span>${sq}<br><small style="color:var(--mute)">${de}</small></span><input type="range" min="0" max="5" step="1" value="${S.crit[i]}" data-crit="${i}"><output id="co${i}">${S.crit[i]} / 5</output></label>`).join("")}</div>
+<h3>Shembull përgjigjeje</h3><div class="text" lang="de">${esc(T.m).replace(/\n/g,"<br>")}</div>`:`<p class="note">Pas përfundimit do të shohësh një letër shembull dhe do ta vlerësosh vetë letrën tënde.</p>`}
+${secNav(3)}</div></section>`};
+
+const vResult=()=>{const s=scores(),pass=s.total>=135;
+const bar=(l,[p,m])=>`<div class="bar"><b>${l}</b><div class="tr"><i style="width:${p/m*100}%"></i><span class="p60"></span></div><span>${fmt(p)} / ${m}</span></div>`;
+return `<section class="band"><div class="wrap score"><div><h2>Rezultati yt</h2>
+<div class="big" style="margin-top:14px">${fmt(s.total)}<small> / 225</small></div>
+<div class="verdict ${pass?"ok":"no"}">${pass?"Kalon pjesën me shkrim":"Nuk kalon akoma"}</div>
+<p class="lead" style="margin-top:16px">${pass?`Ke ${fmt(s.total-135)} pikë mbi kufirin prej 135.`:`Të duhen edhe ${fmt(135-s.total)} pikë për kufirin prej 135 (60 %).`} ${S.crit.every(c=>!c)?"Pika e shkrimit është ende 0: vlerëso letrën tënde te Schreiben.":""}</p>
+<div class="bars">${bar("Lesen",s.r)}${bar("Sprachbausteine",s.s)}${bar("Hören",s.h)}${bar("Schreiben",s.w)}</div>
+<p class="note">Vija e zezë tregon 60 %. Në provimin e vërtetë duhet të kalosh edhe pjesën gojore (të paktën 45 nga 75).</p>
+<div class="row"><button class="btn" data-go="schreiben">Vlerëso letrën</button><button class="btn ghost" data-go="lesen">Shiko gabimet</button><button class="btn ghost" data-reset>Fillo nga e para</button></div>
+</div>${sheet()}</div></section>`};
+const fmt=x=>String(Math.round(x*10)/10).replace(".",",");
+
+/* ---------- MAIN RENDER ---------- */
+const V={start:vStart,lesen:vLesen,sprach:vSprach,hoeren:vHoeren,schreiben:vSchreiben,result:vResult};
+const render=(keepScroll)=>{const y=scrollY;
+$("#nav").innerHTML=[["start","Fillimi"],...SEC.map(s=>[s.id,s.short]),...(S.done?[["result","Rezultati"]]:[])].map(([id,l])=>`<button class="tab" data-go="${id}" aria-current="${S.view===id}">${l}</button>`).join("")+`<span class="timer" id="timer" hidden></span>`;
+$("#app").innerHTML=(V[S.view]||vStart)();
+tick();if(keepScroll)scrollTo(0,y)};
+const go=v=>{stopAudio();S.view=v;save();render();scrollTo(0,0)};
+
+document.addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+if(d.go)go(d.go);
+else if(d.jump){const n=+d.jump;go(n<=20?"lesen":n<=40?"sprach":"hoeren");setTimeout(()=>{const el=document.getElementById("q"+n)||[...document.querySelectorAll(`[data-n="${n}"]`)][0];el&&el.scrollIntoView({block:"center"})},30)}
+else if(d.v&&d.n&&!S.done){S.ans[d.n]=d.v;save();render(true)}
+else if(d.play){const id=d.play;const max=id==="h2"||+id.slice(1)>=56?2:1;if(!S.done&&(S.plays[id]||0)>=max)return;
+let lines=id==="h2"?H2.lines:[["",[...H1,...H3].find(h=>"h"+h.n===id).t]];S.plays[id]=(S.plays[id]||0)+1;save();render(true);speak(id,lines)}
+else if("stop" in d)stopAudio();
+else if(d.task&&!S.done){S.task=d.task;save();render(true)}
+else if("finish" in d){const miss=60-answered();
+if(miss&&!t.dataset.armed){t.dataset.armed=1;t.textContent=`Ke ${miss} pyetje pa përgjigje. Kliko sërish për të përfunduar`;return}
+S.done=true;stopAudio();go("result")}
+else if("reset" in d){if(!t.dataset.armed){t.dataset.armed=1;t.textContent="Kliko sërish: të gjitha përgjigjet fshihen";return}S=blank();save();go("start")}});
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset.n&&!S.done){S.ans[t.dataset.n]=t.value;if(!t.value)delete S.ans[t.dataset.n];save();if(t.type==="radio"||S.view==="sprach")render(true)}});
+document.addEventListener("input",e=>{const t=e.target;
+if(t.id==="essay"){S.text=t.value;save();$("#wc").textContent=words()+" fjalë"}
+if(t.dataset.crit){S.crit[+t.dataset.crit]=+t.value;save();$("#co"+t.dataset.crit).textContent=t.value+" / 5"}});
+
+const start=()=>render();
+window.claude?.hot?.ready?window.claude.hot.ready(start):start();
+}
+</script>

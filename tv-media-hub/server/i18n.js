@@ -26,6 +26,11 @@ const MESSAGES = {
     en: 'No TV found at {addr}. Make sure the TV is on and on the same network. ({detail})',
     it: 'Nessuna TV trovata a {addr}. Verifica che la TV sia accesa e nella stessa rete. ({detail})',
   },
+  tv_blocked: {
+    sq: 'TV-ja e bllokon këtë PC. Te TV-ja: Menu → System → Sicherheit → Netzwerksperre: Aus (ose "Kontrollo lidhjen" në panel).',
+    en: 'The TV is blocking this PC. On the TV: Menu → System → Security → Network Lock: Off (or use "Check connection" in the panel).',
+    it: 'La TV blocca questo PC. Sulla TV: Menu → Sistema → Sicurezza → Blocco rete: Off (o usa "Verifica connessione" nel pannello).',
+  },
   no_volume: {
     sq: 'Ky TV nuk lejon ndryshimin e volumit me DLNA',
     en: 'This TV does not allow volume control over DLNA',

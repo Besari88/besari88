@@ -179,10 +179,12 @@ async function playIndex(tv, pb, index, throwErrors = false) {
     if (rt(tv.id).playback !== pb) return;
     pb.state = 'playing';
     pb.error = null;
+    pb.errorKey = null;
     pb.failures = 0;
   } catch (e) {
     pb.state = 'error';
     pb.error = e.message;
+    pb.errorKey = e.key || null;
     pb.failures = (pb.failures || 0) + 1;
     if (throwErrors) throw e;
     // Provo sërish pas pak (p.sh. TV u fik përkohësisht).
@@ -274,6 +276,7 @@ function list() {
       playback: pb ? {
         state: pb.state,
         error: pb.error,
+        errorKey: pb.errorKey || null,
         items: pb.items,
         index: pb.index,
         loop: pb.loop,
@@ -306,63 +309,71 @@ function start() {
   setTimeout(() => healthCheck().catch(() => {}), 5000);
 }
 
-/** Diagnostikë e detajuar për një TV (tekst), që përdoruesi ta dërgojë kur diçka nuk punon. */
-async function diagnose(tvId) {
-  const out = [];
-  const line = (...a) => out.push(a.join(' '));
-  const cut = (t, n = 1500) => (String(t).length > n ? String(t).slice(0, n) + ' …' : String(t));
+/**
+ * Kontrollon lidhjen me një TV dhe kthen një përfundim të qartë:
+ *   ok | offline | blocked | media_unreachable | rejected
+ * plus detajet teknike (për ndihmë).
+ */
+async function check(tvId) {
+  const tv = db.tvs.find((t) => t.id === tvId);
+  if (!tv) throw new AppError('tv_not_found');
+  const log = [];
+  const line = (...a) => log.push(a.join(' '));
+  const cut = (t, n = 400) => (String(t).length > n ? String(t).slice(0, n) + ' …' : String(t));
+  const done = (result, extra = {}) => ({ result, ...extra, details: log.join('\n') });
   line('TV Media Hub', require('../package.json').version, '·', new Date().toISOString());
-  const list = tvId ? db.tvs.filter((t) => t.id === tvId) : db.tvs;
-  if (!list.length) { line('Asnjë TV.'); return out.join('\n'); }
-  for (const tv of list) {
-    line('\n==================', tv.name, '·', tv.model, '·', tv.ip);
-    line('location:', tv.location);
-    try {
-      const info = await ssdp.describe(tv.location);
-      Object.assign(tv, { avTransport: info.avTransport, rendering: info.rendering, connection: info.connection });
-      line('AVTransport:', JSON.stringify(info.avTransport));
-      line('ConnectionManager:', JSON.stringify(info.connection));
-    } catch (e) { line('describe GABIM:', e.message); }
-    try { line('\n--- description.xml ---\n' + cut(await ssdp.fetchText(tv.location), 2500)); } catch (e) { line('description GABIM', e.message); }
-    if (tv.connection) {
-      try {
-        const r = await dlna.soap(tv.connection, 'GetProtocolInfo', {});
-        line('\n--- GetProtocolInfo Sink ---\n' + cut(String(r.Sink || '').split(',').filter((x) => /image|video\/mp4/.test(x)).join('\n'), 3000));
-      } catch (e) { line('GetProtocolInfo GABIM:', e.message); }
-    }
-    line('\n--- GetTransportInfo me stile të ndryshme header-ash ---');
-    for (const hs of dlna.HEADER_STYLES) for (const st of ['std', 'plain']) {
-      try { const r = await dlna.soapRaw(tv.avTransport, 'GetTransportInfo', { InstanceID: 0 }, st, hs); line(`[${hs}/${st}] HTTP ${r.status}`); }
-      catch (e) { line(`[${hs}/${st}] GABIM:`, e.message); }
-    }
-    for (const a of ['GetTransportInfo', 'GetMediaInfo', 'GetCurrentTransportActions']) {
-      try { const r = await dlna.soapRaw(tv.avTransport, a, { InstanceID: 0 }); line(`\n${a}: HTTP ${r.status}\n${cut(r.text, 800)}`); }
-      catch (e) { line(a, 'GABIM:', e.message); }
-    }
-    const m = db.media.find((x) => x.status === 'ready' && x.type === 'image') || db.media.find((x) => x.status === 'ready');
-    if (!m) { line('\nNuk ka media "ready" për testim.'); continue; }
-    const url = await mediaUrl(tv, m);
-    line('\nMedia për test:', m.name, m.type, m.mime, m.size, 'bytes');
-    line('URL:', url);
-    try {
-      const h = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(4000) });
-      line('HEAD nga PC:', h.status, h.headers.get('content-type'), h.headers.get('content-length'));
-    } catch (e) { line('HEAD nga PC GABIM:', e.message); }
-    try { const r = await dlna.soapRaw(tv.avTransport, 'Stop', { InstanceID: 0 }); line('Stop: HTTP', r.status); } catch (e) { line('Stop GABIM', e.message); }
-    for (const v of dlna.VARIANTS) {
-      const [mode, style] = v.split('/');
-      try {
-        const r = await dlna.soapRaw(tv.avTransport, 'SetAVTransportURI', { InstanceID: 0, CurrentURI: url, CurrentURIMetaData: dlna.didl(m, url, mode) }, style);
-        line(`\nSetAVTransportURI [${v}]: HTTP ${r.status}`);
-        if (!r.ok) line(cut(r.text, 600));
-      } catch (e) { line(`SetAVTransportURI [${v}] GABIM:`, e.message); }
-    }
-    // Rikthe atë që po luhej para testit.
-    const pb = rt(tv.id).playback;
-    if (pb) playIndex(tv, pb, pb.index).catch(() => {});
+  line(tv.name, '·', tv.model, '·', tv.ip, '·', tv.location);
+
+  // 1. A përgjigjet TV-ja në rrjet?
+  try {
+    const info = await ssdp.describe(tv.location);
+    Object.assign(tv, { avTransport: info.avTransport, rendering: info.rendering });
+    line('Description: OK', JSON.stringify(info.avTransport));
+  } catch (e) {
+    line('Description GABIM:', e.message);
+    return done('offline');
   }
+
+  // 2. A i pranon TV-ja komandat nga ky PC?
+  try {
+    const r = await dlna.soapRaw(tv.avTransport, 'GetTransportInfo', { InstanceID: 0 });
+    line(`GetTransportInfo: HTTP ${r.status}${r.code ? ` (UPnP ${r.code})` : ''}`);
+    if (!r.ok) line(cut(r.text));
+    if (!r.ok && [401, 402, 403, 606].includes(r.code)) return done('blocked', { pcIp: await localIpFor(tv.ip) });
+  } catch (e) {
+    line('GetTransportInfo GABIM:', e.message);
+    return done('offline');
+  }
+
+  // 3. A arrihet media nga PC-ja dhe a e pranon TV-ja?
+  const m = db.media.find((x) => x.status === 'ready' && x.type === 'image') || db.media.find((x) => x.status === 'ready');
+  if (!m) { line('Nuk ka media të gatshme për provë.'); return done('ok', { noMedia: true }); }
+  const url = await mediaUrl(tv, m);
+  line('Media:', m.name, m.type, m.mime, m.size, 'bytes');
+  line('URL:', url);
+  try {
+    const h = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(4000) });
+    line('HEAD nga PC:', h.status, h.headers.get('content-type'));
+    if (!h.ok) return done('media_unreachable', { url });
+  } catch (e) {
+    line('HEAD GABIM:', e.message);
+    return done('media_unreachable', { url });
+  }
+  let accepted = null;
+  for (const mode of dlna.MODES) {
+    try {
+      const r = await dlna.soapRaw(tv.avTransport, 'SetAVTransportURI', { InstanceID: 0, CurrentURI: url, CurrentURIMetaData: dlna.didl(m, url, mode) });
+      line(`SetAVTransportURI [${mode}]: HTTP ${r.status}${r.code ? ` (UPnP ${r.code})` : ''}`);
+      if (r.ok) { accepted = mode; break; }
+      line(cut(r.text));
+    } catch (e) { line(`SetAVTransportURI [${mode}] GABIM:`, e.message); }
+  }
+  // Rikthe atë që po luhej para provës.
+  const pb = rt(tv.id).playback;
+  if (pb) playIndex(tv, pb, pb.index).catch(() => {});
+  else if (accepted) dlna.stop(tv).catch(() => {});
   save();
-  return out.join('\n');
+  return accepted ? done('ok') : done('rejected');
 }
 
-module.exports = { diagnose, start, scan, addManual, list, playList, stop, setVolume, refreshVolume, rename, forget, isScanning: () => scanning, PORT };
+module.exports = { check, start, scan, addManual, list, playList, stop, setVolume, refreshVolume, rename, forget, isScanning: () => scanning, PORT };

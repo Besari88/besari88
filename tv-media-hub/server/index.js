@@ -169,6 +169,8 @@ app.post('/api/tvs/:id/stop', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+app.post('/api/tvs/:id/check', wrap(async (req, res) => res.json(await tvs.check(req.params.id))));
+
 app.post('/api/tvs/:id/volume', wrap(async (req, res) => {
   await tvs.setVolume(req.params.id, Number(req.body.level));
   res.json({ ok: true });
@@ -200,11 +202,6 @@ app.post('/api/shutdown', (req, res) => {
   console.log('Ndalim i kërkuar nga përdoruesi');
   setTimeout(() => process.exit(0), 300);
 });
-
-// Diagnostikë: hape në shfletues http://localhost:8080/diagnose dhe dërgoje tekstin.
-app.get('/diagnose', wrap(async (req, res) => {
-  res.type('text/plain; charset=utf-8').send(await tvs.diagnose(req.query.tv));
-}));
 
 app.get('/api/info', (req, res) => {
   res.json({

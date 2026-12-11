@@ -12,74 +12,30 @@ function esc(s) {
     .replace(/'/g, '&apos;');
 }
 
-// style: 'std' (si në specifikim) ose 'plain' (pa encodingStyle/deklaratë XML) për TV më të rrepta.
-function envelope(service, action, args, style = 'std') {
-  const inner =
+async function soapRaw(service, action, args = {}) {
+  const body =
+    '<?xml version="1.0" encoding="utf-8"?>' +
+    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' +
     `<s:Body><u:${action} xmlns:u="${service.type}">` +
     Object.entries(args).map(([k, v]) => `<${k}>${esc(v)}</${k}>`).join('') +
     `</u:${action}></s:Body></s:Envelope>`;
-  if (style === 'plain') return '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">' + inner;
-  return '<?xml version="1.0" encoding="utf-8"?>' +
-    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' + inner;
-}
-
-// Dërgojmë me modulin "http" që header-at të ruajnë shkronjat e mëdha (SOAPACTION).
-// dhe kërkesa i ngjan asaj të Windows "Play To"; disa TV Samsung (Smart Signage) e refuzojnë kërkesën e fetch() me 402.
-const HEADER_STYLES = ['upper', 'camel', 'fetch'];
-
-function httpPost(url, headers, body) {
-  const http = require('http');
-  return new Promise((resolve, reject) => {
-    const u = new URL(url);
-    const buf = Buffer.from(body, 'utf8');
-    const req = http.request({
-      host: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'POST',
-      headers: { ...headers, 'Content-Length': buf.length, Connection: 'close' },
-      timeout: 8000,
-    }, (res) => {
-      let data = '';
-      res.setEncoding('utf8');
-      res.on('data', (d) => (data += d));
-      res.on('end', () => resolve({ status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, text: data }));
-    });
-    req.on('timeout', () => req.destroy(new Error('timeout')));
-    req.on('error', reject);
-    req.end(buf);
+  const res = await fetch(service.url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/xml; charset="utf-8"',
+      SOAPACTION: `"${service.type}#${action}"`,
+    },
+    body,
+    signal: AbortSignal.timeout(6000),
   });
+  const text = await res.text();
+  let code = null;
+  try { code = Number(parser.parse(text)?.Envelope?.Body?.Fault?.detail?.UPnPError?.errorCode) || null; } catch {}
+  return { status: res.status, ok: res.ok, text, code };
 }
 
-async function soapRaw(service, action, args = {}, style = 'std', headerStyle = service.headerStyle || 'upper') {
-  const body = envelope(service, action, args, style);
-  const ctype = style === 'plain' ? 'text/xml; charset=utf-8' : 'text/xml; charset="utf-8"';
-  const soapAction = `"${service.type}#${action}"`;
-  if (headerStyle === 'fetch') {
-    const res = await fetch(service.url, {
-      method: 'POST', headers: { 'Content-Type': ctype, SOAPACTION: soapAction }, body, signal: AbortSignal.timeout(8000),
-    });
-    return { status: res.status, ok: res.ok, text: await res.text() };
-  }
-  const h = headerStyle === 'camel'
-    ? { 'Content-Type': ctype, SOAPAction: soapAction }
-    : { 'Content-Type': ctype, SOAPACTION: soapAction };
-  // Si "Play To" i Windows-it, që TV-të Samsung e pranojnë.
-  Object.assign(h, { 'Cache-Control': 'no-cache', Pragma: 'no-cache', 'User-Agent': 'Microsoft-Windows/10.0 UPnP/1.0 DLNADOC/1.50' });
-  return httpPost(service.url, h, body);
-}
-
-/** Si soapRaw, por nëse TV-ja kthen 402 provon stilet e tjera të header-ave dhe mban mend atë që punon. */
-async function soapAuto(service, action, args, style) {
-  let r = await soapRaw(service, action, args, style);
-  if (r.ok || !/<errorCode>\s*402\s*</.test(r.text) || service.headerStyleConfirmed) return r;
-  for (const hs of HEADER_STYLES.filter((x) => x !== (service.headerStyle || 'upper'))) {
-    const r2 = await soapRaw(service, action, args, style, hs);
-    if (r2.ok) { service.headerStyle = hs; service.headerStyleConfirmed = true; try { require('./store').save(); } catch {} return r2; }
-  }
-  return r;
-}
-
-async function soap(service, action, args = {}, style = 'std') {
-  const { status, ok, text } = await soapAuto(service, action, args, style);
-  if (ok && !service.headerStyleConfirmed) { service.headerStyleConfirmed = true; }
+async function soap(service, action, args = {}) {
+  const { status, ok, text } = await soapRaw(service, action, args);
   if (!ok) {
     let detail = '';
     try {
@@ -131,38 +87,43 @@ function formatDuration(sec) {
 const I = { InstanceID: 0 };
 
 const MODES = ['full', 'simple', 'none'];
-const STYLES = ['std', 'plain'];
-const VARIANTS = STYLES.flatMap((style) => MODES.map((mode) => `${mode}/${style}`));
+
+/** A e pranon TV-ja fare një komandë nga ky PC? (TV Signage me "Netzwerksperre" i refuzojnë të gjitha.) */
+async function accepts(tv) {
+  try {
+    const r = await soapRaw(tv.avTransport, 'GetTransportInfo', I);
+    return r.ok || ![401, 402, 403, 606].includes(r.code);
+  } catch { return true; }
+}
 
 /**
- * Dërgon URL-në te TV-ja. Nëse TV-ja e refuzon (402 Invalid Args ose të ngjashme),
- * provon variante të tjera (metadata më e thjeshtë, SOAP më i thjeshtë) dhe mban mend
- * (tv.loadVariant) atë që funksionoi.
+ * Dërgon URL-në te TV-ja. Nëse TV-ja e refuzon metadata-n (402 Invalid Args),
+ * provon variante më të thjeshta dhe mban mend (tv.metaMode) atë që funksionoi.
  */
 async function load(tv, media, url) {
-  tv.loadVariant = tv.loadVariant || {};
   const key = media.type === 'image' ? 'image' : 'video';
-  const preferred = tv.loadVariant[key];
-  const order = preferred && VARIANTS.includes(preferred) ? [preferred, ...VARIANTS.filter((v) => v !== preferred)] : VARIANTS;
+  tv.metaMode = tv.metaMode || {};
+  const preferred = tv.metaMode[key];
+  const order = preferred ? [preferred, ...MODES.filter((m) => m !== preferred)] : MODES;
   let lastErr;
-  let tried = 0;
-  for (const v of order) {
-    const [mode, style] = v.split('/');
-    tried++;
+  for (const mode of order) {
     try {
-      await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url, mode) }, style);
-      if (tv.loadVariant[key] !== v) {
-        tv.loadVariant[key] = v;
+      await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url, mode) });
+      if (tv.metaMode[key] !== mode) {
+        tv.metaMode[key] = mode;
         try { require('./store').save(); } catch {}
       }
-      return v;
+      return;
     } catch (e) {
       lastErr = e;
-      if (!/HTTP (400|500)|\((402|714|701|600)\b/.test(e.message)) throw e;
+      if (!/\(402\b/.test(e.message)) throw e;
+      // Nëse TV-ja refuzon çdo komandë, s'ka kuptim të provojmë variante të tjera.
+      if (mode === order[0] && !(await accepts(tv))) throw new (require('./i18n').AppError)('tv_blocked');
     }
   }
-  throw new Error(`${lastErr.message} [${tried} variante]`);
+  throw lastErr;
 }
+
 const play = (tv) => soap(tv.avTransport, 'Play', { ...I, Speed: 1 });
 const stop = (tv) => soap(tv.avTransport, 'Stop', I);
 const pause = (tv) => soap(tv.avTransport, 'Pause', I);
@@ -183,4 +144,4 @@ async function getVolume(tv) {
   return Number(r.CurrentVolume);
 }
 
-module.exports = { soap, soapRaw, HEADER_STYLES, didl, VARIANTS, load, play, stop, pause, transportState, setVolume, getVolume };
+module.exports = { soap, soapRaw, didl, MODES, accepts, load, play, stop, pause, transportState, setVolume, getVolume };

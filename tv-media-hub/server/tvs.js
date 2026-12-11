@@ -330,6 +330,11 @@ async function diagnose(tvId) {
         line('\n--- GetProtocolInfo Sink ---\n' + cut(String(r.Sink || '').split(',').filter((x) => /image|video\/mp4/.test(x)).join('\n'), 3000));
       } catch (e) { line('GetProtocolInfo GABIM:', e.message); }
     }
+    line('\n--- GetTransportInfo me stile të ndryshme header-ash ---');
+    for (const hs of dlna.HEADER_STYLES) for (const st of ['std', 'plain']) {
+      try { const r = await dlna.soapRaw(tv.avTransport, 'GetTransportInfo', { InstanceID: 0 }, st, hs); line(`[${hs}/${st}] HTTP ${r.status}`); }
+      catch (e) { line(`[${hs}/${st}] GABIM:`, e.message); }
+    }
     for (const a of ['GetTransportInfo', 'GetMediaInfo', 'GetCurrentTransportActions']) {
       try { const r = await dlna.soapRaw(tv.avTransport, a, { InstanceID: 0 }); line(`\n${a}: HTTP ${r.status}\n${cut(r.text, 800)}`); }
       catch (e) { line(a, 'GABIM:', e.message); }

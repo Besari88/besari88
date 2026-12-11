@@ -42,6 +42,12 @@ http.createServer((req, res) => {
   req.on('data', (d) => (body += d));
   req.on('end', async () => {
     const action = String(req.headers.soapaction || '').replace(/"/g, '').split('#')[1];
+    // STRICT=1: si Samsung Smart Signage, kërkon header-in "SOAPACTION" me shkronja të mëdha.
+    if (process.env.STRICT && !req.rawHeaders.includes('SOAPACTION')) {
+      log(action, '→ 402 (header soapaction me shkronja të vogla)');
+      res.writeHead(400, { 'Content-Type': 'text/xml' });
+      return res.end('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><detail><UPnPError><errorCode>402</errorCode><errorDescription>Invalid Args</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>');
+    }
     const service = req.url.includes('Rendering') ? 'RenderingControl' : 'AVTransport';
     switch (action) {
       case 'SetAVTransportURI': {

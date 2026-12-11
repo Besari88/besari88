@@ -23,21 +23,63 @@ function envelope(service, action, args, style = 'std') {
     '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' + inner;
 }
 
-async function soapRaw(service, action, args = {}, style = 'std') {
-  const res = await fetch(service.url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': style === 'plain' ? 'text/xml; charset=utf-8' : 'text/xml; charset="utf-8"',
-      SOAPACTION: `"${service.type}#${action}"`,
-    },
-    body: envelope(service, action, args, style),
-    signal: AbortSignal.timeout(8000),
+// Dërgojmë me modulin "http" që header-at të ruajnë shkronjat e mëdha (SOAPACTION).
+// dhe kërkesa i ngjan asaj të Windows "Play To"; disa TV Samsung (Smart Signage) e refuzojnë kërkesën e fetch() me 402.
+const HEADER_STYLES = ['upper', 'camel', 'fetch'];
+
+function httpPost(url, headers, body) {
+  const http = require('http');
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const buf = Buffer.from(body, 'utf8');
+    const req = http.request({
+      host: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'POST',
+      headers: { ...headers, 'Content-Length': buf.length, Connection: 'close' },
+      timeout: 8000,
+    }, (res) => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => (data += d));
+      res.on('end', () => resolve({ status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, text: data }));
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    req.end(buf);
   });
-  return { status: res.status, ok: res.ok, text: await res.text() };
+}
+
+async function soapRaw(service, action, args = {}, style = 'std', headerStyle = service.headerStyle || 'upper') {
+  const body = envelope(service, action, args, style);
+  const ctype = style === 'plain' ? 'text/xml; charset=utf-8' : 'text/xml; charset="utf-8"';
+  const soapAction = `"${service.type}#${action}"`;
+  if (headerStyle === 'fetch') {
+    const res = await fetch(service.url, {
+      method: 'POST', headers: { 'Content-Type': ctype, SOAPACTION: soapAction }, body, signal: AbortSignal.timeout(8000),
+    });
+    return { status: res.status, ok: res.ok, text: await res.text() };
+  }
+  const h = headerStyle === 'camel'
+    ? { 'Content-Type': ctype, SOAPAction: soapAction }
+    : { 'Content-Type': ctype, SOAPACTION: soapAction };
+  // Si "Play To" i Windows-it, që TV-të Samsung e pranojnë.
+  Object.assign(h, { 'Cache-Control': 'no-cache', Pragma: 'no-cache', 'User-Agent': 'Microsoft-Windows/10.0 UPnP/1.0 DLNADOC/1.50' });
+  return httpPost(service.url, h, body);
+}
+
+/** Si soapRaw, por nëse TV-ja kthen 402 provon stilet e tjera të header-ave dhe mban mend atë që punon. */
+async function soapAuto(service, action, args, style) {
+  let r = await soapRaw(service, action, args, style);
+  if (r.ok || !/<errorCode>\s*402\s*</.test(r.text) || service.headerStyleConfirmed) return r;
+  for (const hs of HEADER_STYLES.filter((x) => x !== (service.headerStyle || 'upper'))) {
+    const r2 = await soapRaw(service, action, args, style, hs);
+    if (r2.ok) { service.headerStyle = hs; service.headerStyleConfirmed = true; try { require('./store').save(); } catch {} return r2; }
+  }
+  return r;
 }
 
 async function soap(service, action, args = {}, style = 'std') {
-  const { status, ok, text } = await soapRaw(service, action, args, style);
+  const { status, ok, text } = await soapAuto(service, action, args, style);
+  if (ok && !service.headerStyleConfirmed) { service.headerStyleConfirmed = true; }
   if (!ok) {
     let detail = '';
     try {
@@ -141,4 +183,4 @@ async function getVolume(tv) {
   return Number(r.CurrentVolume);
 }
 
-module.exports = { soap, soapRaw, didl, VARIANTS, load, play, stop, pause, transportState, setVolume, getVolume };
+module.exports = { soap, soapRaw, HEADER_STYLES, didl, VARIANTS, load, play, stop, pause, transportState, setVolume, getVolume };

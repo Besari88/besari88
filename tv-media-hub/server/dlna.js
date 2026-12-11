@@ -42,24 +42,31 @@ async function soap(service, action, args = {}) {
 }
 
 // Profilet DLNA që Samsung i pret për video dhe foto.
-function protocolInfo(media) {
+// mode: 'full' (me profil DLNA), 'simple' (pa profil), 'none' (pa metadata fare).
+// Disa TV (p.sh. Samsung Smart Signage QB/QM) e refuzojnë metadata-n e plotë me "402 Invalid Args".
+function protocolInfo(media, mode = 'full') {
+  const mime = media.mime || (media.type === 'image' ? 'image/jpeg' : 'video/mp4');
+  if (mode === 'simple') return `http-get:*:${mime}:*`;
   if (media.type === 'image') {
-    return 'http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000';
+    const pn = mime === 'image/jpeg' ? 'DLNA.ORG_PN=JPEG_LRG;' : '';
+    return `http-get:*:${mime}:${pn}DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000`;
   }
-  return `http-get:*:${media.mime}:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000`;
+  return `http-get:*:${mime}:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000`;
 }
 
-function didl(media, url) {
+function didl(media, url, mode = 'full') {
+  if (mode === 'none') return '';
   const cls = media.type === 'image' ? 'object.item.imageItem.photo' : 'object.item.videoItem';
-  const dur = media.duration ? ` duration="${formatDuration(media.duration)}"` : '';
-  const size = media.size ? ` size="${media.size}"` : '';
+  const full = mode === 'full';
+  const dur = full && media.duration ? ` duration="${formatDuration(media.duration)}"` : '';
+  const size = full && media.size ? ` size="${media.size}"` : '';
   return (
     '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" ' +
     'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/">' +
     `<item id="${esc(media.id)}" parentID="0" restricted="1">` +
     `<dc:title>${esc(media.name)}</dc:title>` +
     `<upnp:class>${cls}</upnp:class>` +
-    `<res protocolInfo="${protocolInfo(media)}"${size}${dur}>${esc(url)}</res>` +
+    `<res protocolInfo="${protocolInfo(media, mode)}"${size}${dur}>${esc(url)}</res>` +
     '</item></DIDL-Lite>'
   );
 }
@@ -73,8 +80,33 @@ function formatDuration(sec) {
 
 const I = { InstanceID: 0 };
 
+const MODES = ['full', 'simple', 'none'];
+
+/**
+ * Dërgon URL-në te TV-ja. Nëse TV-ja e refuzon metadata-n (402 Invalid Args ose të ngjashme),
+ * provon variante më të thjeshta dhe mban mend (tv.metaMode) atë që funksionoi.
+ */
 async function load(tv, media, url) {
-  await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url) });
+  const key = media.type === 'image' ? 'image' : 'video';
+  tv.metaMode = tv.metaMode || {};
+  const preferred = tv.metaMode[key];
+  const order = preferred ? [preferred, ...MODES.filter((m) => m !== preferred)] : MODES;
+  let lastErr;
+  for (const mode of order) {
+    try {
+      await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url, mode) });
+      if (tv.metaMode[key] !== mode) {
+        tv.metaMode[key] = mode;
+        try { require('./store').save(); } catch {}
+      }
+      return;
+    } catch (e) {
+      lastErr = e;
+      // Provo variantin tjetër vetëm kur TV-ja u përgjigj me gabim argumentesh/formati.
+      if (!/HTTP (400|500)|\((402|714|701|600)\b/.test(e.message)) throw e;
+    }
+  }
+  throw lastErr;
 }
 const play = (tv) => soap(tv.avTransport, 'Play', { ...I, Speed: 1 });
 const stop = (tv) => soap(tv.avTransport, 'Stop', I);

@@ -151,8 +151,23 @@ async function playList(tvId, mediaIds, opts = {}) {
 async function playIndex(tv, pb, index, throwErrors = false) {
   if (rt(tv.id).playback !== pb) return;
   clearTimeout(pb.timer);
+  // Hiq nga playlist-a mediat që janë fshirë nga biblioteka.
+  const before = pb.items.length;
+  pb.items = pb.items.filter((id) => db.media.some((x) => x.id === id && x.status === 'ready'));
+  if (!pb.items.length) {
+    // Asgjë për të luajtur (p.sh. biblioteka u zbraz): ndalo, mos provo pafundësisht.
+    stopEngine(tv.id);
+    tv.active = false;
+    tv.lastPlaylist = null;
+    save();
+    return;
+  }
+  if (pb.items.length !== before) {
+    index = Math.min(index, pb.items.length - 1);
+    tv.lastPlaylist = { items: pb.items, loop: pb.loop, photoSeconds: pb.photoSeconds };
+    save();
+  }
   const m = db.media.find((x) => x.id === pb.items[index]);
-  if (!m) return advance(tv, pb);
   pb.index = index;
   pb.state = 'loading';
   pb.seenPlaying = false;

@@ -99,10 +99,11 @@ app.get('/api/qr', wrap(async (req, res) => {
 app.use('/media', express.static(media.MEDIA_DIR, {
   acceptRanges: true,
   setHeaders(res, file) {
-    const isImg = /\.(jpe?g)$/i.test(file);
+    const isImg = /\.(jpe?g|png|gif|bmp|webp|heic|heif|tiff?)$/i.test(file);
+    const isJpeg = /\.(jpe?g)$/i.test(file);
     res.setHeader('transferMode.dlna.org', isImg ? 'Interactive' : 'Streaming');
     res.setHeader('contentFeatures.dlna.org', isImg
-      ? 'DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000'
+      ? (isJpeg ? 'DLNA.ORG_PN=JPEG_LRG;' : '') + 'DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000'
       : 'DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000');
     res.setHeader('Access-Control-Allow-Origin', '*');
   },

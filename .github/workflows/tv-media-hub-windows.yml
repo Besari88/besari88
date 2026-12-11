@@ -66,6 +66,7 @@ jobs:
           if (-not $ready) { throw 'Media processing failed' }
 
           # End-to-end with a simulated Samsung TV.
+          $env:STRICT = '1'  # imiton Samsung Smart Signage (402 me metadata të plotë)
           Start-Process -FilePath node -ArgumentList 'tools/fake-tv.js','--port','9197','--name','[TV] Samsung CI' -RedirectStandardOutput "$env:RUNNER_TEMP\tv.log"
           Start-Sleep 3
           $tv = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"address":"127.0.0.1:9197"}' http://localhost:8080/api/tvs/manual

@@ -47,6 +47,12 @@ http.createServer((req, res) => {
       case 'SetAVTransportURI': {
         tv.uri = unesc(tag(body, 'CurrentURI'));
         tv.meta = unesc(tag(body, 'CurrentURIMetaData'));
+        // STRICT=1 imiton Samsung Smart Signage (QB/QM): refuzon metadata me profil DLNA.
+        if (process.env.STRICT && /DLNA\.ORG_PN|size=/.test(tv.meta)) {
+          log('SetAVTransportURI → 402 Invalid Args (STRICT)');
+          res.writeHead(500, { 'Content-Type': 'text/xml' });
+          return res.end('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><detail><UPnPError><errorCode>402</errorCode><errorDescription>Invalid Args</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>');
+        }
         // Si TV e vërtetë: kontrollon që URL-ja arrihet.
         try {
           const r = await fetch(tv.uri, { method: 'HEAD' });

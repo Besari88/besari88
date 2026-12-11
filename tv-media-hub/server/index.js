@@ -201,6 +201,11 @@ app.post('/api/shutdown', (req, res) => {
   setTimeout(() => process.exit(0), 300);
 });
 
+// Diagnostikë: hape në shfletues http://localhost:8080/diagnose dhe dërgoje tekstin.
+app.get('/diagnose', wrap(async (req, res) => {
+  res.type('text/plain; charset=utf-8').send(await tvs.diagnose(req.query.tv));
+}));
+
 app.get('/api/info', (req, res) => {
   res.json({
     app: 'tv-media-hub',

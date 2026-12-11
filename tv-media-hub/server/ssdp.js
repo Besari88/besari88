@@ -108,6 +108,7 @@ async function describe(location) {
   const av = findService(root.device, 'AVTransport');
   if (!av) throw new Error('Device does not support AVTransport (not a media renderer)');
   const rc = findService(root.device, 'RenderingControl');
+  const cm = findService(root.device, 'ConnectionManager');
   const abs = (u) => new URL(String(u), base).toString();
 
   return {
@@ -118,8 +119,9 @@ async function describe(location) {
     ip: new URL(location).hostname,
     location,
     avTransport: { url: abs(av.controlURL), type: String(av.serviceType) },
+    connection: cm ? { url: abs(cm.controlURL), type: String(cm.serviceType) } : null,
     rendering: rc ? { url: abs(rc.controlURL), type: String(rc.serviceType) } : null,
   };
 }
 
-module.exports = { search, describe };
+module.exports = { search, describe, fetchText: async (u) => (await fetch(u, { signal: AbortSignal.timeout(4000) })).text() };

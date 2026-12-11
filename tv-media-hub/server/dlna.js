@@ -12,31 +12,39 @@ function esc(s) {
     .replace(/'/g, '&apos;');
 }
 
-async function soap(service, action, args = {}) {
-  const body =
-    '<?xml version="1.0" encoding="utf-8"?>' +
-    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' +
+// style: 'std' (si në specifikim) ose 'plain' (pa encodingStyle/deklaratë XML) për TV më të rrepta.
+function envelope(service, action, args, style = 'std') {
+  const inner =
     `<s:Body><u:${action} xmlns:u="${service.type}">` +
     Object.entries(args).map(([k, v]) => `<${k}>${esc(v)}</${k}>`).join('') +
     `</u:${action}></s:Body></s:Envelope>`;
+  if (style === 'plain') return '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">' + inner;
+  return '<?xml version="1.0" encoding="utf-8"?>' +
+    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' + inner;
+}
 
+async function soapRaw(service, action, args = {}, style = 'std') {
   const res = await fetch(service.url, {
     method: 'POST',
     headers: {
-      'Content-Type': 'text/xml; charset="utf-8"',
+      'Content-Type': style === 'plain' ? 'text/xml; charset=utf-8' : 'text/xml; charset="utf-8"',
       SOAPACTION: `"${service.type}#${action}"`,
     },
-    body,
-    signal: AbortSignal.timeout(6000),
+    body: envelope(service, action, args, style),
+    signal: AbortSignal.timeout(8000),
   });
-  const text = await res.text();
-  if (!res.ok) {
+  return { status: res.status, ok: res.ok, text: await res.text() };
+}
+
+async function soap(service, action, args = {}, style = 'std') {
+  const { status, ok, text } = await soapRaw(service, action, args, style);
+  if (!ok) {
     let detail = '';
     try {
       const err = parser.parse(text)?.Envelope?.Body?.Fault?.detail?.UPnPError;
       if (err) detail = ` (${err.errorCode} ${err.errorDescription || ''})`.trimEnd();
     } catch {}
-    throw new Error(`${action} failed: HTTP ${res.status}${detail}`);
+    throw new Error(`${action} failed: HTTP ${status}${detail}`);
   }
   return parser.parse(text)?.Envelope?.Body?.[`${action}Response`] || {};
 }
@@ -81,32 +89,37 @@ function formatDuration(sec) {
 const I = { InstanceID: 0 };
 
 const MODES = ['full', 'simple', 'none'];
+const STYLES = ['std', 'plain'];
+const VARIANTS = STYLES.flatMap((style) => MODES.map((mode) => `${mode}/${style}`));
 
 /**
- * Dërgon URL-në te TV-ja. Nëse TV-ja e refuzon metadata-n (402 Invalid Args ose të ngjashme),
- * provon variante më të thjeshta dhe mban mend (tv.metaMode) atë që funksionoi.
+ * Dërgon URL-në te TV-ja. Nëse TV-ja e refuzon (402 Invalid Args ose të ngjashme),
+ * provon variante të tjera (metadata më e thjeshtë, SOAP më i thjeshtë) dhe mban mend
+ * (tv.loadVariant) atë që funksionoi.
  */
 async function load(tv, media, url) {
+  tv.loadVariant = tv.loadVariant || {};
   const key = media.type === 'image' ? 'image' : 'video';
-  tv.metaMode = tv.metaMode || {};
-  const preferred = tv.metaMode[key];
-  const order = preferred ? [preferred, ...MODES.filter((m) => m !== preferred)] : MODES;
+  const preferred = tv.loadVariant[key];
+  const order = preferred && VARIANTS.includes(preferred) ? [preferred, ...VARIANTS.filter((v) => v !== preferred)] : VARIANTS;
   let lastErr;
-  for (const mode of order) {
+  let tried = 0;
+  for (const v of order) {
+    const [mode, style] = v.split('/');
+    tried++;
     try {
-      await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url, mode) });
-      if (tv.metaMode[key] !== mode) {
-        tv.metaMode[key] = mode;
+      await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url, mode) }, style);
+      if (tv.loadVariant[key] !== v) {
+        tv.loadVariant[key] = v;
         try { require('./store').save(); } catch {}
       }
-      return;
+      return v;
     } catch (e) {
       lastErr = e;
-      // Provo variantin tjetër vetëm kur TV-ja u përgjigj me gabim argumentesh/formati.
       if (!/HTTP (400|500)|\((402|714|701|600)\b/.test(e.message)) throw e;
     }
   }
-  throw lastErr;
+  throw new Error(`${lastErr.message} [${tried} variante]`);
 }
 const play = (tv) => soap(tv.avTransport, 'Play', { ...I, Speed: 1 });
 const stop = (tv) => soap(tv.avTransport, 'Stop', I);
@@ -128,4 +141,4 @@ async function getVolume(tv) {
   return Number(r.CurrentVolume);
 }
 
-module.exports = { load, play, stop, pause, transportState, setVolume, getVolume };
+module.exports = { soap, soapRaw, didl, VARIANTS, load, play, stop, pause, transportState, setVolume, getVolume };

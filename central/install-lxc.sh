@@ -28,7 +28,7 @@ fi
 install -d "$APP"
 rm -rf "$APP.new"
 mkdir "$APP.new"
-cp -a "$SRC/server.js" "$SRC/auth.js" "$SRC/store.js" "$SRC/protocol.js" "$SRC/package.json" "$SRC/public" "$SRC/node_modules" "$APP.new/"
+cp -a "$SRC/server.js" "$SRC/auth.js" "$SRC/store.js" "$SRC/protocol.js" "$SRC/files.js" "$SRC/update-sign.js" "$SRC/package.json" "$SRC/public" "$SRC/node_modules" "$APP.new/"
 rm -rf "$APP.old"
 [ -d "$APP" ] && mv "$APP" "$APP.old"
 mv "$APP.new" "$APP"

@@ -221,7 +221,7 @@ main { max-width: 1400px; margin: 0 auto; padding: 24px 24px 120px; }
 .switch input:checked + .track::after { transform: translateX(16px); }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .field input { width: 90px; }
-input[type=number], dialog input {
+input[type=number], input[type=time], .mac-input, .group-input, dialog input {
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
 }
 input[type=range] { width: 100%; accent-color: var(--accent); }
@@ -292,3 +292,37 @@ dialog.wide { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32
 @media (display-mode: standalone) {
   .topbar { padding-top: max(14px, env(safe-area-inset-top)); }
 }
+
+/* Oraret (v1.4.0) */
+.sched-box { display: grid; gap: 10px; padding-left: 48px; }
+.sched-times { display: flex; align-items: center; gap: 8px; }
+.sched-times input { width: 110px; }
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
+.days button { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.days button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mac-input { width: 170px !important; font-family: ui-monospace, monospace; }
+.thumb .clock { position: absolute; bottom: 6px; left: 6px; max-width: calc(100% - 64px); padding: 2px 6px; border-radius: 6px; font-size: 11px; background: rgba(0, 0, 0, .75); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thumb .clock.off { background: rgba(245, 184, 75, .9); color: #111; }
+.media-info button.sched:hover { color: var(--accent); }
+.media-info button.sched.on { color: var(--accent); }
+#schedDialog form { display: grid; gap: 12px; }
+input[type=time] { color-scheme: dark; }
+#schedDialog h3, #schedDialog p { margin: 0; }
+#schedDialog .sched-box { padding-left: 0; }
+.hidden-tvs { margin-top: 12px; }
+.hidden-tvs summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.hidden-tvs .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.hidden-tvs .row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Grupet e TV-ve (v1.5.0) */
+.group-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.group-head:first-child { margin-top: 0; }
+.group-head h3 { margin: 0; font-size: 14px; }
+.group-head .muted { font-size: 12px; }
+.group-head .spacer { flex: 1; }
+.group-input { width: 180px !important; }
+
+.check-details { white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; font-size: 11px; background: rgba(127,127,127,.08); padding: 8px; border-radius: 8px; margin-top: 6px; }
+.ok-text { color: var(--ok, #2e9d5b); }
+#checkText.err-text { color: var(--err); }
+#checkText { margin: 6px 0 0; line-height: 1.45; }

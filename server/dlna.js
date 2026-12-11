@@ -12,7 +12,8 @@ function esc(s) {
     .replace(/'/g, '&apos;');
 }
 
-async function soap(service, action, args = {}) {
+/** Dërgon një komandë SOAP dhe kthen përgjigjen pa e kthyer gabimin në përjashtim (code = UPnPError). */
+async function soapRaw(service, action, args = {}) {
   const body =
     '<?xml version="1.0" encoding="utf-8"?>' +
     '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' +
@@ -30,36 +31,64 @@ async function soap(service, action, args = {}) {
     signal: AbortSignal.timeout(6000),
   });
   const text = await res.text();
+  let code = null;
+  let desc = '';
   if (!res.ok) {
-    let detail = '';
     try {
       const err = parser.parse(text)?.Envelope?.Body?.Fault?.detail?.UPnPError;
-      if (err) detail = ` (${err.errorCode} ${err.errorDescription || ''})`.trimEnd();
+      if (err) { code = Number(err.errorCode) || null; desc = String(err.errorDescription || ''); }
     } catch {}
-    throw new Error(`${action} failed: HTTP ${res.status}${detail}`);
   }
-  return parser.parse(text)?.Envelope?.Body?.[`${action}Response`] || {};
+  return { status: res.status, ok: res.ok, text, code, desc };
 }
 
-// Profilet DLNA që Samsung i pret për video dhe foto.
-function protocolInfo(media) {
-  if (media.type === 'image') {
-    return 'http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000';
+async function soap(service, action, args = {}) {
+  const r = await soapRaw(service, action, args);
+  if (!r.ok) {
+    const detail = r.code ? ` (${r.code} ${r.desc})`.trimEnd() : '';
+    const e = new Error(`${action} failed: HTTP ${r.status}${detail}`);
+    e.upnp = r.code;
+    throw e;
   }
-  return `http-get:*:${media.mime}:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000`;
+  return parser.parse(r.text)?.Envelope?.Body?.[`${action}Response`] || {};
 }
 
-function didl(media, url) {
+// Kodet UPnP me të cilat një TV refuzon çdo komandë nga ky PC (p.sh. Samsung Signage me "Netzwerksperre").
+const BLOCK_CODES = [401, 402, 403, 606];
+
+/** Mime-i i vërtetë i skedarit (nga media.mime ose nga prapashtesa). */
+function mimeOf(media) {
+  if (media.mime) return media.mime;
+  const ext = String(media.file || media.name || '').toLowerCase().split('.').pop();
+  return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', mkv: 'video/x-matroska', webm: 'video/webm', ts: 'video/mp2t' })[ext]
+    || (media.type === 'image' ? 'image/jpeg' : 'video/mp4');
+}
+
+/** Pjesa e katërt e protocolInfo / header-i contentFeatures.dlna.org. JPEG_LRG vetëm për JPEG. */
+function dlnaFeatures(mime) {
+  if (mime === 'image/jpeg') return 'DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000';
+  if (/^image\//.test(mime)) return 'DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000';
+  return 'DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000';
+}
+
+// Mënyrat e metadata-s, nga më e plota te më e thjeshta (disa TV, p.sh. Samsung Signage, refuzojnë profilet DLNA).
+const MODES = ['full', 'simple', 'none'];
+
+function didl(media, url, mode = 'full') {
+  if (mode === 'none') return '';
+  const mime = mimeOf(media);
   const cls = media.type === 'image' ? 'object.item.imageItem.photo' : 'object.item.videoItem';
-  const dur = media.duration ? ` duration="${formatDuration(media.duration)}"` : '';
-  const size = media.size ? ` size="${media.size}"` : '';
+  const full = mode === 'full';
+  const pi = full ? `http-get:*:${mime}:${dlnaFeatures(mime)}` : `http-get:*:${mime}:*`;
+  const dur = full && media.duration ? ` duration="${formatDuration(media.duration)}"` : '';
+  const size = full && media.size ? ` size="${media.size}"` : '';
   return (
     '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" ' +
     'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/">' +
     `<item id="${esc(media.id)}" parentID="0" restricted="1">` +
     `<dc:title>${esc(media.name)}</dc:title>` +
     `<upnp:class>${cls}</upnp:class>` +
-    `<res protocolInfo="${protocolInfo(media)}"${size}${dur}>${esc(url)}</res>` +
+    `<res protocolInfo="${pi}"${size}${dur}>${esc(url)}</res>` +
     '</item></DIDL-Lite>'
   );
 }
@@ -73,8 +102,41 @@ function formatDuration(sec) {
 
 const I = { InstanceID: 0 };
 
+/** A i pranon TV-ja komandat nga ky PC? false = i refuzon të gjitha (401/402/403/606). */
+async function accepts(tv) {
+  try {
+    const r = await soapRaw(tv.avTransport, 'GetTransportInfo', I);
+    return r.ok || !BLOCK_CODES.includes(r.code);
+  } catch {
+    return true; // s'përgjigjet fare: kjo është "offline", jo bllokim
+  }
+}
+
+/**
+ * Dërgon URL-në te TV-ja. Nëse TV-ja e refuzon metadata-n (402 Invalid Args), provon mënyra më të
+ * thjeshta dhe mban mend (tv.metaMode) atë që funksionoi. Nëse TV-ja refuzon edhe GetTransportInfo,
+ * ajo e bllokon këtë PC: ndalohet menjëherë me "tv_blocked".
+ */
 async function load(tv, media, url) {
-  await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url) });
+  const key = media.type === 'image' ? 'image' : 'video';
+  tv.metaMode = tv.metaMode || {};
+  const pref = tv.metaMode[key];
+  const order = MODES.includes(pref) ? [pref, ...MODES.filter((m) => m !== pref)] : MODES;
+  let lastErr;
+  for (const mode of order) {
+    try {
+      await soap(tv.avTransport, 'SetAVTransportURI', { ...I, CurrentURI: url, CurrentURIMetaData: didl(media, url, mode) });
+      if (tv.metaMode[key] !== mode) { tv.metaMode[key] = mode; try { require('./store').save(); } catch {} }
+      return mode;
+    } catch (e) {
+      lastErr = e;
+      if (e.upnp !== 402) throw e;
+      if (mode === order[0] && !(await accepts(tv))) {
+        throw new (require('./i18n').AppError)('tv_blocked', { detail: e.message });
+      }
+    }
+  }
+  throw lastErr;
 }
 const play = (tv) => soap(tv.avTransport, 'Play', { ...I, Speed: 1 });
 const stop = (tv) => soap(tv.avTransport, 'Stop', I);
@@ -96,4 +158,4 @@ async function getVolume(tv) {
   return Number(r.CurrentVolume);
 }
 
-module.exports = { load, play, stop, pause, transportState, setVolume, getVolume };
+module.exports = { soap, soapRaw, accepts, didl, mimeOf, dlnaFeatures, MODES, BLOCK_CODES, load, play, stop, pause, transportState, setVolume, getVolume };

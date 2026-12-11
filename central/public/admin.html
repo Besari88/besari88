@@ -34,7 +34,46 @@
     <h2 data-i18n="admin.title"></h2>
     <p class="muted" data-i18n="admin.hint"></p>
     <div class="loc-list" id="list"></div>
+
+    <section class="admin-sec">
+      <h2 data-i18n="upd.title"></h2>
+      <p class="muted" id="updInfo"></p>
+      <div class="row-gap">
+        <input type="file" id="updFile" accept=".exe,.sig" multiple hidden>
+        <button class="btn primary" type="button" id="updUpload" data-i18n="upd.upload"></button>
+        <label class="switch" id="updImmRow">
+          <input type="checkbox" id="updImmediate">
+          <span class="track"></span>
+          <span data-i18n="upd.immediate"></span>
+        </label>
+      </div>
+      <div class="progress" id="updProg" hidden><div></div></div>
+    </section>
+
+    <section class="admin-sec">
+      <h2 data-i18n="cnt.title"></h2>
+      <p class="muted" data-i18n="cnt.hint"></p>
+      <div class="row-gap">
+        <input type="file" id="cFile" multiple accept="image/*,video/*" hidden>
+        <button class="btn primary" type="button" id="cUpload" data-i18n="cnt.upload"></button>
+      </div>
+      <div class="progress" id="cProg" hidden><div></div></div>
+      <div class="content-list" id="contentList"></div>
+    </section>
   </main>
+
+  <dialog id="sendDialog">
+    <form id="sendForm" class="stack">
+      <h3 data-i18n="cnt.sendTitle"></h3>
+      <p class="muted small" id="sendName"></p>
+      <label class="check-row"><input type="checkbox" id="sendAll"> <b data-i18n="cnt.all"></b></label>
+      <div id="sendLocs" class="stack"></div>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" data-close data-i18n="btn.cancel"></button>
+        <button class="btn primary" type="submit" data-i18n="cnt.send"></button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="locDialog">
     <form id="locForm" class="stack">

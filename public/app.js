@@ -3,6 +3,8 @@ const $ = (s) => document.querySelector(s);
 const { t } = window.I18N;
 const state = {
   tvs: [],
+  hidden: [], // TV të hequra nga përdoruesi
+  hiddenOpen: false,
   media: [],
   info: null,
   settings: null,
@@ -19,7 +21,37 @@ const icons = {
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   tv: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 20h8"/></svg>',
   image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
 };
+
+// ---------------- Oraret ----------------
+// E njëjta logjikë si server/schedule.js (për treguesit në panel).
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const hm = (s) => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
+function schedOpen(sch, now = new Date()) {
+  if (!sch) return true;
+  const f = hm(sch.from), to = hm(sch.to), n = now.getHours() * 60 + now.getMinutes(), d = now.getDay();
+  const ok = (x) => !sch.days?.length || sch.days.includes(x);
+  if (f === to) return ok(d);
+  if (f < to) return ok(d) && n >= f && n < to;
+  if (n >= f) return ok(d);
+  return n < to && ok((d + 6) % 7);
+}
+function schedLabel(sch) {
+  if (!sch) return '';
+  const days = sch.days?.length ? ` · ${DAY_ORDER.filter((d) => sch.days.includes(d)).map((d) => t(`day.${d}`)).join(' ')}` : '';
+  return `${sch.from}–${sch.to}${days}`;
+}
+function renderDays(el, days = []) {
+  el.innerHTML = DAY_ORDER.map((d) => `<button type="button" data-day="${d}" class="${days.includes(d) ? 'on' : ''}">${esc(t(`day.${d}`))}</button>`).join('');
+}
+const readDays = (el) => [...el.querySelectorAll('button.on')].map((b) => Number(b.dataset.day));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.days button');
+  if (!b) return;
+  b.classList.toggle('on');
+  b.closest('.days').dispatchEvent(new Event('change', { bubbles: true }));
+});
 
 async function api(url, opts = {}) {
   const json = opts.body && !(opts.body instanceof FormData);
@@ -57,8 +89,9 @@ function tvStatus(tv) {
   if (!tv.online) return { cls: 'err', label: t('status.offline'), text: t('status.offlineText') };
   const pb = tv.playback;
   if (!pb) return { cls: 'ok', label: t('status.online'), text: t('status.ready') };
-  if (pb.state === 'error') return { cls: 'warn', label: t('status.error'), text: pb.error || t('status.error') };
+  if (pb.state === 'error') return { cls: 'warn', label: t('status.error'), text: pb.errorKey ? t(`err.${pb.errorKey}`) : (pb.error || t('status.error')) };
   if (pb.state === 'finished') return { cls: 'ok', label: t('status.online'), text: t('status.finished') };
+  if (pb.state === 'waiting') return { cls: 'warn', label: t('status.waiting'), text: t(tv.open === false ? 'status.closedText' : 'status.waitingText') };
   const n = pb.items.length > 1 ? ` (${pb.index + 1}/${pb.items.length})` : '';
   const playing = pb.state === 'playing';
   return { cls: 'ok', label: t(playing ? 'status.playing' : 'status.loading'), text: `${playing ? '▶' : '…'} ${pb.current?.name || ''}${n}` };
@@ -83,10 +116,13 @@ function renderTvs() {
       <div style="margin-top:14px">${t('empty.manual')}</div>
     </div>`;
     renderSelectionBar();
+    renderHidden();
     return;
   }
 
-  grid.innerHTML = state.tvs.map((tv) => {
+  // Me grupe: TV-të renditen nën titullin e grupit; "Zgjidh grupin" i zgjedh të gjitha për dërgim.
+  const groups = [...new Set(state.tvs.map((x) => x.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const card = (tv) => {
     const st = tvStatus(tv);
     const thumb = tv.playback?.current?.thumb;
     return `<div class="tv-card ${tv.online ? '' : 'offline'} ${state.selected.has(tv.id) ? 'selected' : ''}" data-id="${esc(tv.id)}">
@@ -100,9 +136,42 @@ function renderTvs() {
       <div class="tv-sub">${esc(tv.model || tv.manufacturer || 'TV')} · ${esc(tv.ip)}</div>
       <div class="tv-state"><span class="txt" title="${esc(st.text)}">${esc(st.text)}</span></div>
     </div>`;
-  }).join('');
+  };
+  if (!groups.length) grid.innerHTML = state.tvs.map(card).join('');
+  else {
+    const sections = [...groups, ''].map((g) => {
+      const list = state.tvs.filter((x) => (x.group || '') === g);
+      if (!list.length) return '';
+      const on = list.filter((x) => x.online).length;
+      return `<div class="group-head"><h3>${esc(g || t('group.none'))}</h3><span class="muted">${on} / ${list.length} online</span><span class="spacer"></span>
+        ${g ? `<button class="btn ghost small" data-group="${esc(g)}">${esc(t('group.select'))}</button>` : ''}</div>${list.map(card).join('')}`;
+    });
+    grid.innerHTML = sections.join('');
+  }
   renderSelectionBar();
+  renderHidden();
 }
+
+function renderHidden() {
+  const el = $('#hiddenTvs');
+  if (!state.hidden.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<details ${state.hiddenOpen ? 'open' : ''}><summary>${esc(t('hidden.title', { n: state.hidden.length }))}</summary>
+    ${state.hidden.map((h) => `<div class="row"><span>${esc(h.name)} · ${esc(h.model || h.kind)} · ${esc(h.ip)}</span>
+      <button class="btn ghost small" data-restore="${esc(h.id)}">${esc(t('hidden.restore'))}</button></div>`).join('')}
+  </details>`;
+}
+$('#hiddenTvs').addEventListener('toggle', (e) => { state.hiddenOpen = e.target.open; }, true);
+$('#hiddenTvs').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-restore]');
+  if (!b) return;
+  const h = state.hidden.find((x) => x.id === b.dataset.restore);
+  b.disabled = true;
+  try {
+    await api(`/api/tvs/${encodeURIComponent(b.dataset.restore)}/restore`, { method: 'POST' });
+    toast(t('hidden.restored', { name: h?.name || 'TV' }), 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+  refreshTvs();
+});
 
 function renderSelectionBar() {
   const n = state.selected.size;
@@ -113,6 +182,13 @@ function renderSelectionBar() {
 }
 
 $('#tvGrid').addEventListener('click', (e) => {
+  const gb = e.target.closest('[data-group]');
+  if (gb) {
+    const ids = state.tvs.filter((x) => x.group === gb.dataset.group).map((x) => x.id);
+    const all = ids.every((id) => state.selected.has(id));
+    ids.forEach((id) => (all ? state.selected.delete(id) : state.selected.add(id)));
+    return renderTvs();
+  }
   const check = e.target.closest('[data-check]');
   if (check) {
     const id = check.dataset.check;
@@ -175,6 +251,23 @@ function openDrawer(tvIds) {
   $('#optLoop').checked = prev ? prev.loop !== false : true;
   $('#optPhotoSec').value = prev?.photoSeconds || 10;
   $('#forgetBtn').hidden = !single;
+  $('#tvSettings').hidden = !single;
+  $('#tvGroupBox').hidden = !single;
+  $('#groupList').innerHTML = [...new Set(state.tvs.map((x) => x.group).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join('');
+  if (single) $('#tvGroup').value = single.group || '';
+  if (single) {
+    $('#optHours').checked = !!single.hours;
+    $('#tvFrom').value = single.hours?.from || '10:00';
+    $('#tvTo').value = single.hours?.to || '23:00';
+    renderDays($('#tvDays'), single.hours?.days || []);
+    $('#optWake').checked = !!single.wake;
+    $('#tvMac').value = single.mac || '';
+    $('#hoursBox').hidden = !single.hours;
+    $('#wakeBox').hidden = !single.wake;
+  }
+  $('#checkSection').hidden = !single;
+  $('#checkResult').hidden = true;
+  $('#checkBtn').disabled = false;
   $('#volumeSection').hidden = !single || !single.canVolume;
   $('#volumeValue').textContent = '—';
   if (single?.canVolume && single.online) {
@@ -227,7 +320,8 @@ function renderNowPlaying() {
     <div class="np-text">
       <span class="muted small"><i class="dot ${st.cls}"></i> ${esc(st.label)}</span>
       <b>${esc(tv.playback?.current?.name || t(tv.online ? 'np.nothing' : 'np.offline'))}</b>
-      ${tv.playback?.state === 'error' ? `<div class="err-text">${esc(tv.playback.error)}</div>` : ''}
+      ${tv.playback?.state === 'error' ? `<div class="err-text">${esc(tv.playback.errorKey ? t(`err.${tv.playback.errorKey}`) : tv.playback.error)}</div>
+        ${tv.playback.errorKey ? `<div class="muted small" title="${esc(tv.playback.error)}">${esc(t('err.detail'))}: ${esc(tv.playback.error)}</div>` : ''}` : ''}
     </div>`;
 }
 
@@ -246,6 +340,7 @@ function renderPicker() {
       <div class="thumb">${m.thumb ? `<img src="/thumbs/${esc(m.thumb)}" alt="" loading="lazy">` : icons.image}
         <span class="tag">${esc(t(m.type === 'video' ? 'tag.video' : 'tag.photo'))}</span>
         ${m.type === 'video' ? `<span class="dur">${fmtDur(m.duration)}</span>` : ''}
+        ${m.schedule ? `<span class="clock ${schedOpen(m.schedule) ? '' : 'off'}" title="${esc(schedLabel(m.schedule))}">🕒 ${esc(m.schedule.from)}–${esc(m.schedule.to)}</span>` : ''}
       </div>
       <span class="order">${i + 1}</span>
       <div class="lbl" title="${esc(m.name)}">${esc(m.name)}</div>
@@ -306,6 +401,60 @@ $('#volume').addEventListener('input', (e) => {
   }, 250);
 });
 
+// "Kontrollo lidhjen": hap pas hapi (rrjeti, bllokimi, skedari, formati) me përfundim të qartë.
+$('#checkBtn').onclick = async () => {
+  const id = state.drawer?.tvIds.length === 1 && state.drawer.tvIds[0];
+  if (!id) return;
+  const btn = $('#checkBtn');
+  btn.disabled = true;
+  $('#checkResult').hidden = false;
+  $('#checkText').className = 'small';
+  $('#checkText').textContent = t('check.running');
+  $('#checkDetails').textContent = '';
+  try {
+    const r = await api(`/api/tvs/${encodeURIComponent(id)}/check`, { method: 'POST' });
+    if (state.drawer?.tvIds[0] !== id) return;
+    const key = r.result === 'ok' && r.noMedia ? 'check.okNoMedia' : `check.${r.result}`;
+    $('#checkText').textContent = t(key, { ip: r.pcIp || '?', url: r.url || '' });
+    $('#checkText').className = `small ${r.result === 'ok' ? 'ok-text' : 'err-text'}`;
+    $('#checkDetails').textContent = r.details || '';
+  } catch (err) {
+    $('#checkText').textContent = err.message;
+    $('#checkText').className = 'small err-text';
+  } finally {
+    btn.disabled = false;
+    refreshTvs();
+  }
+};
+
+async function saveTvSettings(extra = {}) {
+  const id = state.drawer?.tvIds.length === 1 && state.drawer.tvIds[0];
+  if (!id) return;
+  $('#hoursBox').hidden = !$('#optHours').checked;
+  $('#wakeBox').hidden = !$('#optWake').checked;
+  const body = {
+    hours: $('#optHours').checked ? { from: $('#tvFrom').value, to: $('#tvTo').value, days: readDays($('#tvDays')) } : null,
+    wake: $('#optWake').checked,
+    ...extra,
+  };
+  try {
+    await api(`/api/tvs/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+    toast(t('tvset.saved'), 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+  refreshTvs();
+}
+['#optHours', '#tvFrom', '#tvTo', '#tvDays', '#optWake'].forEach((sel) => $(sel).addEventListener('change', () => saveTvSettings()));
+$('#tvGroup').addEventListener('change', async (e) => {
+  const id = state.drawer?.tvIds.length === 1 && state.drawer.tvIds[0];
+  if (!id) return;
+  try {
+    await api(`/api/tvs/${encodeURIComponent(id)}`, { method: 'PATCH', body: { group: e.target.value } });
+    toast(t('tvset.saved'), 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+  refreshTvs();
+});
+$('#tvMac').addEventListener('change', (e) => saveTvSettings({ mac: e.target.value.trim() }));
+
 $('#drawerName').addEventListener('change', async (e) => {
   const id = state.drawer?.tvIds.length === 1 && state.drawer.tvIds[0];
   if (!id) return;
@@ -339,17 +488,45 @@ function renderMedia() {
       <div class="thumb">${m.thumb ? `<img src="/thumbs/${esc(m.thumb)}" alt="" loading="lazy">` : icons.image}
         <span class="tag">${esc(t(m.type === 'video' ? 'tag.video' : 'tag.photo'))}</span>
         ${m.type === 'video' && m.duration ? `<span class="dur">${fmtDur(m.duration)}</span>` : ''}
+        ${m.schedule ? `<span class="clock ${schedOpen(m.schedule) ? '' : 'off'}" title="${esc(schedOpen(m.schedule) ? schedLabel(m.schedule) : `${schedLabel(m.schedule)} · ${t('sched.offNow')}`)}">🕒 ${esc(schedLabel(m.schedule))}</span>` : ''}
         ${overlay}
       </div>
       <div class="media-info">
         <span class="nm" title="${esc(m.name)}">${esc(m.name)}</span>
+        <button class="sched ${m.schedule ? 'on' : ''}" data-sched="${esc(m.id)}" title="${esc(t('sched.btn'))}">${icons.clock}</button>
         <button data-del="${esc(m.id)}" title="${esc(t('media.delete'))}">${icons.trash}</button>
       </div>
     </div>`;
   }).join('');
 }
 
+let schedMediaId = null;
+function openSchedule(id) {
+  const m = state.media.find((x) => x.id === id);
+  if (!m) return;
+  schedMediaId = id;
+  $('#schedName').textContent = m.name;
+  $('#schedOn').checked = !!m.schedule;
+  $('#schedBox').hidden = !m.schedule;
+  $('#schedFrom').value = m.schedule?.from || '11:00';
+  $('#schedTo').value = m.schedule?.to || '15:00';
+  renderDays($('#schedDays'), m.schedule?.days || []);
+  $('#schedDialog').showModal();
+}
+$('#schedOn').addEventListener('change', (e) => { $('#schedBox').hidden = !e.target.checked; });
+$('#schedForm').addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'ok' || !schedMediaId) return;
+  const schedule = $('#schedOn').checked ? { from: $('#schedFrom').value, to: $('#schedTo').value, days: readDays($('#schedDays')) } : null;
+  try {
+    await api(`/api/media/${encodeURIComponent(schedMediaId)}`, { method: 'PATCH', body: { schedule } });
+    toast(t('sched.saved'), 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+  refreshMedia(true);
+});
+
 $('#mediaGrid').addEventListener('click', async (e) => {
+  const sb = e.target.closest('[data-sched]');
+  if (sb) return openSchedule(sb.dataset.sched);
   const b = e.target.closest('[data-del]');
   if (!b) return;
   const m = state.media.find((x) => x.id === b.dataset.del);
@@ -422,6 +599,7 @@ function renderPhone() {
       ${qrImg(url)}
       <div>
         <p class="small">${esc(t('phone.scan'))}</p>
+        ${state.info?.hasPassword ? '' : `<p class="small warn">${esc(t('phone.needPw'))}</p>`}
         <p class="small muted">${esc(t('phone.or'))}</p>
         <p class="url">${esc(url)}</p>
         ${lan.length > 1 ? `<p class="small muted">${esc(t('phone.other'))} ${lan.filter((n) => n.address !== main).map((n) => esc(phoneUrl(n.address))).join(', ')}</p>` : ''}
@@ -478,6 +656,39 @@ function renderSettings() {
 
 // ---------------- Serveri qendror (Hegart Media Hub) ----------------
 
+// ---------------- Përditësimi ----------------
+
+let updState = null;
+async function refreshUpdate() {
+  try { updState = await api('/api/update'); } catch { updState = null; }
+}
+function renderUpdate() {
+  const u = updState;
+  const local = !!state.settings?.isLocal;
+  $('#updBlock').hidden = !u;
+  if (!u) return;
+  let txt = t('upd.current', { v: u.current });
+  const v = u.latest?.version || u.version;
+  if (!u.latest) txt += ' ' + t('upd.noHub');
+  else if (u.state === 'error') txt += ' ' + t('upd.st.error', { e: u.error === 'task_missing' ? t('upd.taskMissing') : u.error });
+  else if (['available', 'downloading', 'ready', 'installing'].includes(u.state)) txt += ' ' + t(`upd.st.${u.state}`, { v });
+  else txt += ' ' + t('upd.uptodate');
+  $('#updStatus').textContent = txt;
+  $('#updAuto').checked = u.auto;
+  $('#updAuto').disabled = !local;
+  $('#updNow').hidden = !local || !u.latest || !['available', 'ready', 'error'].includes(u.state);
+}
+$('#updAuto').addEventListener('change', async (e) => {
+  try { updState = await api('/api/update/auto', { method: 'POST', body: { auto: e.target.checked } }); } catch (err) { toast(err.message, 'err'); }
+  renderUpdate();
+});
+$('#updNow').onclick = async () => {
+  $('#updNow').disabled = true;
+  try { updState = await api('/api/update/install', { method: 'POST' }); toast(t('upd.started'), 'ok'); } catch (err) { toast(err.message, 'err'); }
+  $('#updNow').disabled = false;
+  renderUpdate();
+};
+
 let hubState = null;
 let hubTimer = null;
 function renderHub() {
@@ -522,7 +733,8 @@ async function refreshSettings() {
 
 $('#settingsBtn').onclick = async () => {
   await Promise.all([refreshSettings(), refreshInfo()]);
-  await refreshHub();
+  await Promise.all([refreshHub(), refreshUpdate()]);
+  renderUpdate();
   $('#pwCurrent').value = '';
   $('#pwNew').value = '';
   renderSettings();
@@ -531,8 +743,9 @@ $('#settingsBtn').onclick = async () => {
   clearInterval(hubTimer);
   hubTimer = setInterval(async () => {
     if (!$('#settingsDialog').open) { clearInterval(hubTimer); return; }
-    await refreshHub();
+    await Promise.all([refreshHub(), refreshUpdate()]);
     renderHub();
+    renderUpdate();
   }, 2000);
 };
 
@@ -577,6 +790,7 @@ async function refreshTvs() {
   try {
     const r = await api('/api/tvs');
     state.tvs = r.tvs;
+    state.hidden = r.hidden || [];
     if (!state.scanning || !r.scanning) state.scanning = r.scanning;
     for (const id of [...state.selected]) if (!state.tvs.some((x) => x.id === id)) state.selected.delete(id);
     renderTvs();
@@ -589,7 +803,8 @@ let lastMediaSig = '';
 async function refreshMedia(force = false) {
   try {
     state.media = await api('/api/media');
-    const sig = JSON.stringify(state.media.map((m) => [m.id, m.status, m.converting, m.name]));
+    // Minuta hyn në nënshkrim që treguesi "jashtë orarit" të përditësohet.
+    const sig = JSON.stringify([new Date().getMinutes(), state.media.map((m) => [m.id, m.status, m.converting, m.name, m.schedule])]);
     if (force || sig !== lastMediaSig) {
       lastMediaSig = sig;
       renderMedia();
@@ -618,7 +833,7 @@ document.addEventListener('langchange', () => {
   renderDrawerHead();
   renderNowPlaying();
   renderPicker();
-  if ($('#settingsDialog').open) { renderSettings(); renderHub(); }
+  if ($('#settingsDialog').open) { renderSettings(); renderHub(); renderUpdate(); }
   if ($('#phoneDialog').open) renderPhone();
 });
 

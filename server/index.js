@@ -34,6 +34,12 @@ async function alreadyRunning() {
 }
 
 (async () => {
+  // --self-update: nisur nga detyra e Windows (me të drejta administratori) për të instaluar versionin e ri.
+  if (ARGS.includes('--self-update')) {
+    try { await require('./updater').selfUpdate(); } catch (e) { console.error('[update] self-update:', e.message); }
+    setTimeout(() => process.exit(0), 500);
+    return;
+  }
   // --stop: ndal serverin që po punon në sfond.
   if (ARGS.includes('--stop')) {
     try { await fetch(`${LOCAL_URL}/api/shutdown`, { method: 'POST', signal: AbortSignal.timeout(3000) }); } catch {}
@@ -55,6 +61,22 @@ const media = require('./media');
 const tvs = require('./tvs');
 
 const app = express();
+
+// Mbrojtje nga faqet e huaja të hapura në shfletuesin e këtij PC-je (DNS rebinding / CSRF):
+// nga vetë PC-ja pranohet vetëm adresa localhost; kërkesat që ndryshojnë diçka nga një faqe tjetër refuzohen.
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+app.use((req, res, next) => {
+  const host = String(req.headers.host || '').toLowerCase();
+  if (auth.fromLoopback(req) && !LOOPBACK_HOSTS.has(host.replace(/:\d+$/, ''))) return res.status(403).end();
+  const origin = req.headers.origin;
+  if (origin && origin !== 'null' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    let oh = '';
+    try { oh = new URL(origin).host.toLowerCase(); } catch {}
+    if (oh !== host) return res.status(403).json({ error: 'forbidden' });
+  }
+  if (origin === 'null' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return res.status(403).json({ error: 'forbidden' });
+  next();
+});
 app.use(express.json());
 
 const upload = multer({ dest: media.UPLOAD_DIR, limits: { fileSize: 8 * 1024 ** 3 } });
@@ -90,6 +112,7 @@ app.post('/api/login', wrap(async (req, res) => {
   auth.login(req, res, req.body.password || '');
   res.json({ ok: true });
 }));
+app.get('/api/login-info', (req, res) => res.json({ hasPassword: auth.hasPassword() }));
 app.use(auth.middleware);
 app.post('/api/logout', (req, res) => { auth.logout(res); res.json({ ok: true }); });
 
@@ -118,11 +141,11 @@ app.get('/api/qr', wrap(async (req, res) => {
 app.use('/media', express.static(media.MEDIA_DIR, {
   acceptRanges: true,
   setHeaders(res, file) {
-    const isImg = /\.(jpe?g)$/i.test(file);
-    res.setHeader('transferMode.dlna.org', isImg ? 'Interactive' : 'Streaming');
-    res.setHeader('contentFeatures.dlna.org', isImg
-      ? 'DLNA.ORG_PN=JPEG_LRG;DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00f00000000000000000000000000000'
-      : 'DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000');
+    // Mime-i i vërtetë i skedarit; profili JPEG_LRG vetëm për JPEG.
+    const { mimeOf, dlnaFeatures } = require('./dlna');
+    const mime = mimeOf({ file });
+    res.setHeader('transferMode.dlna.org', mime.startsWith('image/') ? 'Interactive' : 'Streaming');
+    res.setHeader('contentFeatures.dlna.org', dlnaFeatures(mime));
     res.setHeader('Access-Control-Allow-Origin', '*');
   },
 }));
@@ -144,17 +167,24 @@ app.patch('/api/media/:id', wrap(async (req, res) => {
   const m = db.media.find((x) => x.id === req.params.id);
   if (!m) throw new i18n.AppError('media_not_found');
   if (req.body.name) m.name = String(req.body.name).slice(0, 120);
+  // Orari i elementit: kur shfaqet (p.sh. menuja e drekës 11:00–15:00). null = gjithmonë.
+  if ('schedule' in req.body) {
+    m.schedule = require('./schedule').clean(req.body.schedule);
+    tvs.mediaChanged(m.id);
+  }
   require('./store').save();
   res.json(m);
 }));
 
 app.delete('/api/media/:id', wrap(async (req, res) => {
   if (!media.remove(req.params.id)) throw new i18n.AppError('media_not_found');
+  tvs.mediaChanged(req.params.id);
   res.json({ ok: true });
 }));
 
 // ---------- API: TV ----------
-app.get('/api/tvs', (req, res) => res.json({ scanning: tvs.isScanning(), tvs: tvs.list() }));
+app.post('/api/tvs/:id/check', wrap(async (req, res) => res.json(await tvs.check(req.params.id))));
+app.get('/api/tvs', (req, res) => res.json({ scanning: tvs.isScanning(), tvs: tvs.list(), hidden: tvs.hidden() }));
 
 app.post('/api/tvs/scan', wrap(async (req, res) => {
   await tvs.scan();
@@ -167,7 +197,13 @@ app.post('/api/tvs/manual', wrap(async (req, res) => {
 }));
 
 app.patch('/api/tvs/:id', wrap(async (req, res) => {
-  tvs.rename(req.params.id, req.body.name);
+  tvs.configure(req.params.id, req.body || {});
+  res.json({ ok: true });
+}));
+
+// TV e fshehur (e hequr nga lista) kthehet sërish.
+app.post('/api/tvs/:id/restore', wrap(async (req, res) => {
+  await tvs.restore(req.params.id);
   res.json({ ok: true });
 }));
 
@@ -215,6 +251,12 @@ app.post('/api/broadcast', wrap(async (req, res) => {
 const localOnly = (req, res, next) => (auth.isLocal(req) ? next()
   : res.status(403).json({ error: i18n.t('local_only', i18n.pickLang(req)) }));
 app.get('/api/hub', localOnly, (req, res) => res.json(hub.status()));
+
+// Përditësimi i programit (statusi shihet edhe nga larg; instalimi vetëm nga PC ose admini).
+const updater = require('./updater');
+app.get('/api/update', (req, res) => res.json(updater.status()));
+app.post('/api/update/install', localOnly, wrap(async (req, res) => { await updater.installNow(); res.json(updater.status()); }));
+app.post('/api/update/auto', localOnly, wrap(async (req, res) => { updater.setAuto(!!req.body.auto); res.json(updater.status()); }));
 app.post('/api/hub/connect', localOnly, wrap(async (req, res) => res.json(await hub.link(req.body || {}))));
 app.post('/api/hub/disconnect', localOnly, wrap(async (req, res) => res.json(hub.unlink())));
 

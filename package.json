@@ -1,6 +1,6 @@
 {
   "name": "hegart-media-hub",
-  "version": "1.3.0",
+  "version": "1.6.1",
   "description": "Menaxhim i videove dhe fotove për Samsung Smart TV në rrjet lokal (DLNA/UPnP)",
   "main": "server/index.js",
   "private": true,

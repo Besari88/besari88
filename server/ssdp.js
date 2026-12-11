@@ -109,9 +109,28 @@ async function describe(location) {
   if (!av) throw new Error('Device does not support AVTransport (not a media renderer)');
   const rc = findService(root.device, 'RenderingControl');
   const abs = (u) => new URL(String(u), base).toString();
+  const id = String(device.UDN || location).replace(/^uuid:/, '');
+
+  // Disa pajisje (amplifikatorë, altoparlantë si Yamaha MusicCast) kanë AVTransport, por luajnë vetëm audio.
+  // I pyesim çfarë pranojnë; kur s'pranojnë as foto as video, nuk janë ekrane.
+  const cm = findService(root.device, 'ConnectionManager');
+  if (cm) {
+    let sink = null;
+    try {
+      const r = await require('./dlna').soap({ url: abs(cm.controlURL), type: String(cm.serviceType) }, 'GetProtocolInfo');
+      sink = String(r.Sink ?? '');
+    } catch { /* s'u përgjigj: e pranojmë si më parë */ }
+    if (sink && !/(image|video)\//i.test(sink)) {
+      const e = new Error(`${device.friendlyName || 'Device'} plays audio only (not a screen)`);
+      e.notVisual = true;
+      e.deviceId = id;
+      e.friendlyName = String(device.friendlyName || '');
+      throw e;
+    }
+  }
 
   return {
-    id: String(device.UDN || location).replace(/^uuid:/, ''),
+    id,
     friendlyName: String(device.friendlyName || 'TV'),
     manufacturer: String(device.manufacturer || ''),
     model: String(device.modelName || '') + (device.modelNumber ? ` ${device.modelNumber}` : ''),

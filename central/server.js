@@ -5,12 +5,14 @@
 // - Paneli i lokalit hapet nga kudo: çdo kërkesë HTTP kalon përmes WebSocket-it te PC-ja.
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const store = require('./store');
 const auth = require('./auth');
 const P = require('./protocol');
+const files = require('./files');
 
 const PORT = Number(process.env.PORT) || 8098;
 const VERSION = require('./package.json').version;
@@ -31,6 +33,7 @@ const json = express.json({ limit: '50kb' });
 const fail = (res, status, key, extra = {}) => res.status(status).json({ error: key, ...extra });
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
   if (e instanceof auth.AppError) return fail(res, e.status, e.key, e.extra);
+  if (e instanceof files.FileError) return fail(res, e.status, e.key);
   console.error(e);
   fail(res, 500, 'server_error');
 });
@@ -100,7 +103,8 @@ wss.on('connection', (ws, req) => {
       loc.lastMachine = agent.machine;
       loc.lastSeen = Date.now();
       store.save();
-      ws.send(JSON.stringify({ t: 'ok', name: loc.name, username: loc.username }));
+      ws.send(JSON.stringify({ t: 'ok', name: loc.name, username: loc.username, update: files.updateManifest() }));
+      sendPending(agent, loc);
       console.log(`[agent] u lidh: ${loc.username} (${agent.machine}, v${agent.version}) nga ${auth.clientIp(req)}`);
       return;
     }
@@ -108,7 +112,14 @@ wss.on('connection', (ws, req) => {
       let msg;
       try { msg = JSON.parse(String(data)); } catch { return; }
       if (msg.t === 'status' && msg.tvs) {
-        agent.status = { tvs: sanitizeTvs(msg.tvs), at: Date.now() };
+        agent.status = { tvs: sanitizeTvs(msg.tvs), update: sanitizeUpdate(msg.update), at: Date.now() };
+      } else if (msg.t === 'content-ack' && typeof msg.id === 'string') {
+        // PC-ja e mori elementin (ose e kishte): hiqet nga radha e lokalit.
+        const loc = store.findUser(agent.locId);
+        if (loc?.pendingContent) {
+          loc.pendingContent = loc.pendingContent.filter((x) => x !== msg.id);
+          store.save();
+        }
       }
       return;
     }
@@ -140,6 +151,21 @@ wss.on('connection', (ws, req) => {
   });
   ws.on('error', () => {});
 });
+
+function sanitizeUpdate(u) {
+  if (!u || typeof u !== 'object') return null;
+  return {
+    state: String(u.state || '').slice(0, 20),
+    version: u.version ? String(u.version).slice(0, 20) : null,
+    error: u.error ? String(u.error).slice(0, 200) : null,
+    auto: u.auto !== false,
+  };
+}
+
+function sendPending(agent, loc) {
+  const items = files.pendingFor(loc);
+  if (items.length) agent.send(JSON.stringify({ t: 'content', items }));
+}
 
 function sanitizeTvs(t) {
   const list = Array.isArray(t.list) ? t.list.slice(0, 50).map((x) => ({
@@ -196,6 +222,32 @@ app.post('/hub/api/agent/login', json, wrap(async (req, res) => {
   res.json({ token, name: u.name, username: u.username });
 }));
 
+// ---------- API: shkarkimet e PC-së (me token-in e PC-së) ----------
+function agentFromReq(req) {
+  const m = String(req.headers.authorization || '').match(/^Bearer (.+)$/);
+  const loc = m ? auth.locationByAgentToken(m[1]) : null;
+  if (!loc || loc.blocked) throw new auth.AppError('unauthorized', 401);
+  return loc;
+}
+
+app.get('/hub/api/agent/update/latest', wrap(async (req, res) => {
+  agentFromReq(req);
+  res.json({ update: files.updateManifest() });
+}));
+
+app.get('/hub/api/agent/update/file', wrap(async (req, res) => {
+  agentFromReq(req);
+  const p = files.updatePath();
+  if (!p) throw new auth.AppError('not_found', 404);
+  res.sendFile(p, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
+}));
+
+app.get('/hub/api/agent/content/:id', wrap(async (req, res) => {
+  const loc = agentFromReq(req);
+  if (!(loc.pendingContent || []).includes(req.params.id) || !files.contentById(req.params.id)) throw new auth.AppError('not_found', 404);
+  res.sendFile(files.contentPath(req.params.id), { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
+}));
+
 // ---------- API: admini ----------
 const adminApi = express.Router();
 adminApi.use(json, (req, res, next) => {
@@ -208,7 +260,8 @@ adminApi.use(json, (req, res, next) => {
 
 const locationView = (l) => ({
   id: l.id, name: l.name, username: l.username, blocked: !!l.blocked, note: l.note || '',
-  createdAt: l.createdAt, hasPc: !!l.agentTokenHash, ...onlineInfo(l),
+  createdAt: l.createdAt, hasPc: !!l.agentTokenHash, pending: files.pendingFor(l).length,
+  update: agents.get(l.id)?.status?.update || null, ...onlineInfo(l),
 });
 
 adminApi.get('/locations', (req, res) => {
@@ -263,6 +316,71 @@ adminApi.delete('/locations/:id', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- Përditësimi i programit ----------
+adminApi.get('/update', (req, res) => res.json({ update: files.updateManifest() }));
+
+// Instaluesi dërgohet si trup i papërpunuar (fetch me body = File).
+adminApi.post('/update', wrap(async (req, res) => {
+  const m = await files.saveUpdate(req, {
+    version: req.query.version, immediate: req.query.immediate === '1', notes: req.query.notes, filename: req.query.filename, sig: req.query.sig,
+  });
+  for (const a of agents.values()) a.send(JSON.stringify({ t: 'update', update: m }));
+  console.log(`[update] versioni ${m.version} u ngarkua (${Math.round(m.size / 1048576)} MB)`);
+  res.json({ update: m });
+}));
+
+adminApi.patch('/update', wrap(async (req, res) => {
+  if (!store.db.update) throw new auth.AppError('not_found', 404);
+  if (req.body.immediate !== undefined) store.db.update.immediate = !!req.body.immediate;
+  store.save();
+  const m = files.updateManifest();
+  for (const a of agents.values()) a.send(JSON.stringify({ t: 'update', update: m }));
+  res.json({ update: m });
+}));
+
+// "Përditëso tani" për një lokal (pa pritur natën).
+adminApi.post('/locations/:id/update-now', wrap(async (req, res) => {
+  const l = getLocation(req.params.id);
+  const a = agents.get(l.id);
+  if (!a) throw new auth.AppError('pc_offline', 409);
+  if (!store.db.update) throw new auth.AppError('not_found', 404);
+  a.send(JSON.stringify({ t: 'update-now', update: files.updateManifest() }));
+  res.json({ ok: true });
+}));
+
+// ---------- Përmbajtja qendrore ----------
+adminApi.get('/content', (req, res) => {
+  const locs = store.db.users.filter((u) => u.role === 'location');
+  res.json(files.contentList().map((c) => ({ ...c, pendingAt: locs.filter((l) => (l.pendingContent || []).includes(c.id)).map((l) => l.id) })));
+});
+
+adminApi.post('/content', wrap(async (req, res) => {
+  res.json(await files.saveContent(req, req.query.filename));
+}));
+
+adminApi.delete('/content/:id', wrap(async (req, res) => {
+  files.removeContent(req.params.id);
+  res.json({ ok: true });
+}));
+
+// Dërgo elementin te lokalet e zgjedhura; PC-të offline e marrin kur lidhen.
+adminApi.post('/content/:id/send', wrap(async (req, res) => {
+  const c = files.contentById(req.params.id);
+  if (!c) throw new auth.AppError('not_found', 404);
+  const ids = Array.isArray(req.body.locations) ? req.body.locations : [];
+  let n = 0;
+  for (const id of ids) {
+    const l = store.findUser(id);
+    if (!l || l.role !== 'location') continue;
+    l.pendingContent = [...new Set([...(l.pendingContent || []), c.id])];
+    n++;
+    const a = agents.get(l.id);
+    if (a) sendPending(a, l);
+  }
+  store.save();
+  res.json({ ok: true, sent: n });
+}));
+
 // Admini zgjedh panelin e cilit lokal hap.
 adminApi.post('/open/:id', wrap(async (req, res) => {
   const l = getLocation(req.params.id);
@@ -284,15 +402,26 @@ app.use('/hub/api/admin', adminApi);
 app.get('/hub/api/health', (req, res) => res.json({ ok: true, app: 'hegart-media-hub-central', version: VERSION, agents: agents.size }));
 
 // ---------- Faqet e serverit qendror ----------
-app.use('/hub', express.static(PUBLIC, { index: false, maxAge: '1h' }));
-const page = (name) => (req, res) => res.sendFile(path.join(PUBLIC, name));
+// Cloudflare ruan .js/.css në cache dhe e zgjat afatin; "no-cache" e detyron të pyesë çdo herë
+// (ETag → 304), dhe ?v=<versioni> te faqet sjell skedarët e rinj menjëherë pas përditësimit.
+app.use('/hub', express.static(PUBLIC, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
+const pages = new Map();
+function render(name) {
+  if (!pages.has(name)) {
+    pages.set(name, fs.readFileSync(path.join(PUBLIC, name), 'utf8')
+      .replace(/((?:src|href)="\/hub\/[^"?]+\.(?:js|css))"/g, `$1?v=${VERSION}"`));
+  }
+  return pages.get(name);
+}
+const sendPage = (res, name, status = 200) => res.status(status).set('Cache-Control', 'no-cache').type('html').send(render(name));
+const page = (name) => (req, res) => sendPage(res, name);
 app.get('/hub/login', page('login.html'));
 app.get('/hub/setup', page('setup.html'));
 app.get('/hub/admin', (req, res) => {
   const u = auth.currentUser(req);
   if (!u) return res.redirect('/hub/login');
   if (u.role !== 'admin') return res.redirect('/');
-  res.sendFile(path.join(PUBLIC, 'admin.html'));
+  sendPage(res, 'admin.html');
 });
 app.get(['/hub', '/hub/'], (req, res) => res.redirect('/'));
 
@@ -319,7 +448,7 @@ app.use((req, res) => {
   const agent = agents.get(loc.id);
   if (!agent) {
     if (isApi) return fail(res, 503, 'pc_offline');
-    return res.status(503).sendFile(path.join(PUBLIC, 'offline.html'));
+    return sendPage(res, 'offline.html', 503);
   }
   proxy(agent, req, res, u, loc);
 });
@@ -356,7 +485,8 @@ function proxy(agent, req, res, user, loc) {
         if (HOP.has(key) || key === 'set-cookie' || key === 'content-length' && isIndex) continue;
         try { res.setHeader(k, v); } catch {}
       }
-      res.setHeader('Cache-Control', res.getHeader('Cache-Control') || 'no-store');
+      // Paneli i çdo lokali kalon nga i njëjti domain: Cloudflare s'duhet ta ruajë në cache.
+      res.setHeader('Cache-Control', 'private, no-cache');
       res.status(status);
       if (isIndex && /text\/html/.test(String(h.headers?.['content-type'] || ''))) html = [];
       else res.flushHeaders();
@@ -370,7 +500,7 @@ function proxy(agent, req, res, user, loc) {
       if (done) return;
       finish();
       if (html) {
-        const body = Buffer.concat(html).toString('utf8').replace('</body>', '<script src="/hub/remote.js"></script>\n</body>');
+        const body = Buffer.concat(html).toString('utf8').replace('</body>', `<script src="/hub/remote.js?v=${VERSION}"></script>\n</body>`);
         res.setHeader('Content-Length', Buffer.byteLength(body));
         res.end(body);
       } else res.end();

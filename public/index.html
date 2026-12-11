@@ -51,6 +51,7 @@
         <button class="btn ghost small" id="selectAllBtn"></button>
       </div>
       <div id="tvGrid" class="tv-grid"></div>
+      <div id="hiddenTvs" class="hidden-tvs"></div>
     </section>
 
     <section class="section">
@@ -118,6 +119,48 @@
         </label>
       </div>
 
+      <div class="drawer-section options" id="tvGroupBox">
+        <label class="field"><span data-i18n="group.label"></span>
+          <input id="tvGroup" list="groupList" maxlength="40" class="group-input" data-i18n-ph="group.placeholder"></label>
+        <datalist id="groupList"></datalist>
+      </div>
+
+      <div class="drawer-section options" id="tvSettings">
+        <h3 data-i18n="tvset.title"></h3>
+        <label class="switch">
+          <input type="checkbox" id="optHours">
+          <span class="track"></span>
+          <span data-i18n="tvset.hours"></span>
+        </label>
+        <div id="hoursBox" class="sched-box" hidden>
+          <div class="sched-times">
+            <input type="time" id="tvFrom" value="10:00"> – <input type="time" id="tvTo" value="23:00">
+          </div>
+          <div class="days" id="tvDays"></div>
+          <p class="muted small" data-i18n="tvset.hoursHint"></p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optWake">
+          <span class="track"></span>
+          <span data-i18n="tvset.wake"></span>
+        </label>
+        <div id="wakeBox" class="sched-box" hidden>
+          <label class="field"><span data-i18n="tvset.mac"></span><input id="tvMac" class="mac-input" spellcheck="false" autocapitalize="none" placeholder="a0:b1:c2:d3:e4:f5"></label>
+          <p class="muted small" data-i18n="tvset.wakeHint"></p>
+        </div>
+      </div>
+
+      <div class="drawer-section" id="checkSection">
+        <div class="row-between">
+          <h3 data-i18n="check.title"></h3>
+          <button class="btn ghost small" type="button" id="checkBtn" data-i18n="check.btn"></button>
+        </div>
+        <div id="checkResult" hidden>
+          <p class="small" id="checkText"></p>
+          <details class="small muted"><summary data-i18n="check.details"></summary><pre id="checkDetails" class="check-details"></pre></details>
+        </div>
+      </div>
+
       <div class="drawer-section" id="volumeSection">
         <div class="row-between">
           <h3 data-i18n="volume"></h3>
@@ -133,6 +176,30 @@
       <button class="btn primary" id="playBtn" data-i18n="btn.play"></button>
     </div>
   </aside>
+
+  <!-- Dritarja: orari i një fotoje/videoje -->
+  <dialog id="schedDialog">
+    <form method="dialog" id="schedForm">
+      <h3 data-i18n="sched.title"></h3>
+      <p class="muted small" id="schedName"></p>
+      <label class="switch">
+        <input type="checkbox" id="schedOn">
+        <span class="track"></span>
+        <span data-i18n="sched.only"></span>
+      </label>
+      <div id="schedBox" class="sched-box" hidden>
+        <div class="sched-times">
+          <input type="time" id="schedFrom" value="11:00"> – <input type="time" id="schedTo" value="15:00">
+        </div>
+        <div class="days" id="schedDays"></div>
+      </div>
+      <p class="muted small" data-i18n="sched.hint"></p>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" formnovalidate data-i18n="btn.cancel"></button>
+        <button class="btn primary" value="ok" data-i18n="sched.save"></button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Dritarja: shto TV me IP -->
   <dialog id="manualDialog">
@@ -181,6 +248,17 @@
           <button class="btn ghost" type="button" id="logoutBtn" data-i18n="btn.logout"></button>
         </div>
       </form>
+    </div>
+
+    <div class="settings-block" id="updBlock">
+      <h4 data-i18n="upd.title"></h4>
+      <p class="small" id="updStatus"></p>
+      <label class="switch" id="updAutoRow">
+        <input type="checkbox" id="updAuto">
+        <span class="track"></span>
+        <span data-i18n="upd.auto"></span>
+      </label>
+      <div class="row-gap"><button class="btn ghost" type="button" id="updNow" data-i18n="upd.now" hidden></button></div>
     </div>
 
     <div class="settings-block" id="hubBlock" hidden>

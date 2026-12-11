@@ -8,6 +8,8 @@ const os = require('os');
 const crypto = require('crypto');
 const { db, save } = require('./store');
 const { AppError } = require('./i18n');
+const updater = require('./updater');
+const remoteContent = require('./remote-content');
 
 // Protokolli: [1 bajt lloji][4 bajt id][të dhënat] — i njëjti si te central/protocol.js.
 const REQ_HEAD = 1, REQ_BODY = 2, REQ_END = 3, RES_HEAD = 4, RES_BODY = 5, RES_END = 6, ABORT = 7;
@@ -148,7 +150,8 @@ function pushStatus() {
       online: tv.online,
       playing: tv.playback && tv.playback.state === 'playing' ? (tv.playback.current?.name || '▶') : null,
     }));
-    send(JSON.stringify({ t: 'status', tvs: { list } }));
+    const u = updater.status();
+    send(JSON.stringify({ t: 'status', tvs: { list }, update: { state: u.state, version: u.version, error: u.error, auto: u.auto } }));
   } catch (e) { console.error('[hub] status', e.message); }
 }
 
@@ -186,7 +189,14 @@ function connect() {
         markSeen(true);
         unlock();
         console.log(`[hub] u lidh me ${c.url} si ${c.username}`);
+        if (msg.update) updater.setLatest(msg.update);
         pushStatus();
+      } else if (msg.t === 'update') {
+        updater.setLatest(msg.update);
+      } else if (msg.t === 'update-now') {
+        updater.installNow(msg.update).then(pushStatus).catch(() => {});
+      } else if (msg.t === 'content') {
+        remoteContent.enqueue(msg.items);
       } else if (msg.t === 'error') {
         state = msg.code === 'blocked' ? 'blocked' : 'revoked';
         if (msg.code === 'blocked') lock('blocked');
@@ -288,10 +298,20 @@ function unlink() {
   return status();
 }
 
+/** Kërkesë HTTP te serveri qendror me token-in e PC-së (shkarkimet). */
+function request(p) {
+  const c = cfg();
+  if (!c?.token) return Promise.reject(new Error('not linked'));
+  return fetch(`${c.url}${p}`, { headers: { Authorization: `Bearer ${c.token}` }, signal: AbortSignal.timeout(30 * 60000) });
+}
+
 function start(opts) {
   port = opts.port;
   version = opts.version;
   tvsModule = opts.tvs;
+  const api = { request, send: (obj) => send(JSON.stringify(obj)) };
+  updater.start({ version, hub: api });
+  remoteContent.start({ hub: api });
   clearInterval(statusTimer);
   statusTimer = setInterval(pushStatus, Number(process.env.TVMH_HUB_STATUS_MS) || 15000);
   statusTimer.unref?.();

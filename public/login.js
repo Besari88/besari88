@@ -2,6 +2,14 @@
 window.I18N.apply();
 window.I18N.fillSelect(document.getElementById('langSelect'));
 
+// Pa fjalëkalim paneli s'hapet nga rrjeti: shpjegoje menjëherë.
+fetch('/api/login-info').then((r) => r.json()).then((d) => {
+  if (d.hasPassword) return;
+  const err = document.getElementById('error');
+  err.textContent = window.I18N.t('login.noPw');
+  err.hidden = false;
+}).catch(() => {});
+
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = document.getElementById('error');

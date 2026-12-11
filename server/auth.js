@@ -88,12 +88,14 @@ function isLocal(req) {
   return fromLoopback(req) && !req.headers['x-mh-agent'];
 }
 
+// Pa fjalëkalim paneli hapet VETËM nga ky PC (dhe nga media.hegart.de). Celularët dhe kompjuterët e
+// tjerë në rrjetin e lokalit (p.sh. WiFi-i i klientëve) s'kanë qasje derisa të vendoset një fjalëkalim.
 function isAuthenticated(req) {
-  return !hasPassword() || isLocal(req) || isRemote(req) || validToken(readCookie(req, COOKIE));
+  return isLocal(req) || isRemote(req) || (hasPassword() && validToken(readCookie(req, COOKIE)));
 }
 
 // Faqet/skedarët që hapen pa hyrje.
-const PUBLIC = [/^\/media\//, /^\/login\.html$/, /^\/api\/login$/, /^\/i18n\.js$/, /^\/styles\.css$/, /^\/login\.js$/,
+const PUBLIC = [/^\/media\//, /^\/login\.html$/, /^\/api\/login$/, /^\/api\/login-info$/, /^\/i18n\.js$/, /^\/styles\.css$/, /^\/login\.js$/,
   /^\/manifest\.webmanifest$/, /^\/icons\//, /^\/sw\.js$/, /^\/favicon/];
 
 function middleware(req, res, next) {
@@ -108,6 +110,7 @@ function login(req, res, password) {
   const ip = req.socket.remoteAddress || '';
   const a = attempts.get(ip) || { fails: 0, until: 0 };
   if (a.until > Date.now()) throw new AppError('too_many_attempts', { sec: Math.ceil((a.until - Date.now()) / 1000) });
+  if (!hasPassword()) throw new AppError('no_password_set');
   if (!checkPassword(password)) {
     a.fails += 1;
     if (a.fails >= 5) { a.until = Date.now() + 60000; a.fails = 0; }
@@ -122,4 +125,4 @@ function logout(res) {
   res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
 }
 
-module.exports = { middleware, login, logout, hasPassword, checkPassword, setPassword, isLocal, isRemote };
+module.exports = { middleware, login, logout, hasPassword, checkPassword, setPassword, isLocal, isRemote, fromLoopback };

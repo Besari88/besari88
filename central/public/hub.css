@@ -33,3 +33,15 @@ dialog textarea { width: 100%; margin-top: 8px; background: var(--bg); border: 1
 .mh-bar b { font-weight: 700; }
 .mh-bar .btn { padding: 5px 12px; font-size: 12px; }
 .mh-bar + .topbar { top: 0; position: relative; }
+/* Përditësimi dhe përmbajtja qendrore */
+.admin-sec { margin-top: 36px; }
+.admin-sec h2 { margin-bottom: 4px; }
+.admin-sec .row-gap { margin-top: 12px; gap: 16px; }
+.content-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 14px; }
+.content-item { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.content-item .nm { font-weight: 600; overflow-wrap: anywhere; }
+.content-item .row-gap { margin-top: 4px; gap: 8px; }
+.check-row { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 4px 0; }
+.check-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+.upd-line { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.upd-line.warn { color: var(--warn); }

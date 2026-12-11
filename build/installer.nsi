@@ -139,6 +139,19 @@ Section "Install"
   WriteRegDWORD HKLM "${REGKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${REGKEY}" "NoRepair" 1
   WriteRegDWORD HKLM "${REGKEY}" "EstimatedSize" ${SIZE_KB}
+
+  ; Përditësimi automatik: detyrë e Windows që programi e nis pa dritaren UAC.
+  ; Ekzekuton "HegartMediaHub.exe --self-update" me të drejtat më të larta të këtij përdoruesi;
+  ; ai instalon vetëm instaluesin që serveri qendror ka publikuar (kontroll sha256).
+  ; /ST 00:00 pa datë: detyra s'niset vetë kurrë, vetëm me "schtasks /Run".
+  nsExec::Exec 'schtasks /Create /F /TN "Hegart Media Hub Update" /TR "\"$INSTDIR\${EXE}\" --self-update" /SC ONCE /ST 00:00 /RL HIGHEST'
+
+  ; Përditësim në heshtje (/S): rinis programin në sfond si përdorues i zakonshëm.
+  ${If} ${Silent}
+    SetShellVarContext all
+    Exec '"$WINDIR\explorer.exe" "$SMSTARTUP\${APP}.lnk"'
+    SetShellVarContext current
+  ${EndIf}
 SectionEnd
 
 Function un.onInit
@@ -148,6 +161,7 @@ FunctionEnd
 
 Section "Uninstall"
   nsExec::Exec 'taskkill /F /IM ${EXE}'
+  nsExec::Exec 'schtasks /Delete /F /TN "Hegart Media Hub Update"'
   Sleep 800
   nsExec::Exec 'netsh advfirewall firewall delete rule name="${APP}"'
 

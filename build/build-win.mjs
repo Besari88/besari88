@@ -7,8 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import * as esbuild from 'esbuild';
 import * as ResEdit from 'resedit';
+
+const require = createRequire(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = path.join(ROOT, 'build');
@@ -164,6 +169,22 @@ execFileSync('makensis', [
   `-DSIZE_KB=${sizeKb}`,
   path.join(BUILD, 'installer.nsi'),
 ], { stdio: 'inherit', cwd: BUILD, env: { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } }); // pa locale UTF-8 makensis në macOS refuzon tekstin shqip
+
+// 9b. Nënshkrimi i instaluesit për përditësimin automatik (çelësi privat vetëm në këtë Mac).
+step('Nënshkrimi i përditësimit');
+const KEY = process.env.HMH_SIGNING_KEY || path.join(os.homedir(), '.hegart-media-hub', 'update-signing-key.pem');
+const sigFile = `${setup}.sig`;
+fs.rmSync(sigFile, { force: true });
+if (fs.existsSync(KEY)) {
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(setup)).digest('hex');
+  const signing = require('../server/update-sign.js');
+  const sig = signing.sign(VERSION, sha, fs.readFileSync(KEY, 'utf8'));
+  if (!signing.verify(VERSION, sha, sig)) throw new Error('nënshkrimi nuk përputhet me çelësin publik te server/update-sign.js');
+  fs.writeFileSync(sigFile, `${sig}\n`);
+  console.log(`  ${path.relative(ROOT, sigFile)}`);
+} else {
+  console.log(`  ⚠️  Çelësi ${KEY} mungon — instaluesi s'mund të shpërndahet si përditësim automatik.`);
+}
 
 // 10. Versioni portable (zip).
 step('Versioni portable (zip)');

@@ -5,6 +5,12 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const assert = require('assert');
+const http = require('http');
+const crypto = require('crypto');
+const signing = require('../update-sign');
+// Nënshkrimi i testit bëhet me çelësin e vërtetë të Mac-ut (s'ka "derë të pasme" për testet).
+const SIGN_KEY = fs.readFileSync(process.env.HMH_SIGNING_KEY || path.join(os.homedir(), '.hegart-media-hub', 'update-signing-key.pem'), 'utf8');
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mh-e2e-'));
@@ -64,6 +70,8 @@ const step = (m) => console.log(`▶ ${m}`);
   run('local2', path.join(ROOT, 'server', 'index.js'), [], { PORT: '18081', TVMH_DATA: path.join(TMP, 'local2'), TVMH_HUB_MAX_OFFLINE_MS: '3000', TVMH_HUB_CHECK_MS: '300' }, ROOT);
   run('cast', path.join(ROOT, 'tools', 'fake-cast.js'), ['--port', '19009'], {}, ROOT);
   run('tv', path.join(ROOT, 'tools', 'fake-tv.js'), ['--port', '19197', '--name', '[TV] Samsung E2E', '--ip', '127.0.0.1'], {}, ROOT);
+  // Samsung Smart Signage (QB43C): refuzon profilet DLNA dhe, me "Netzwerksperre", çdo komandë.
+  run('tvsig', path.join(ROOT, 'tools', 'fake-tv.js'), ['--port', '19198', '--name', '[TV] Signage E2E', '--ip', '127.0.0.1', '--strict', '--blocked'], {}, ROOT);
   await until(async () => (await fetch(`${C}/hub/api/health`)).ok, 10000, 'central up');
   await until(async () => (await fetch(`${L}/api/info`)).ok, 20000, 'local up');
   await until(async () => (await fetch(`${L2}/api/info`)).ok, 20000, 'local2 up');
@@ -146,6 +154,52 @@ const step = (m) => console.log(`▶ ${m}`);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   await until(async () => (await shop.get('/api/tvs')).data.tvs.find((x) => x.id === tvId).playback?.state === 'playing', 10000, 'playing');
 
+  step('TV Signage që e bllokon PC-në: mesazh i qartë, "Kontrollo lidhjen", pastaj luan me metadata të thjeshtë');
+  const sigCtl = async (on) => (await fetch(`http://127.0.0.1:19198/_block?on=${on ? 1 : 0}`)).json();
+  r = await local.post('/api/tvs/manual', { address: '127.0.0.1:19198' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const sigId = r.data.id;
+  r = await local.post(`/api/tvs/${sigId}/check`);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.result, 'blocked', r.data.details);
+  assert.ok(r.data.pcIp, 'IP-ja e PC-së jepet për udhëzimin');
+  assert.match(r.data.details, /GetTransportInfo: HTTP 400 \(UPnP 402/);
+  r = await local.post(`/api/tvs/${sigId}/play`, { mediaIds: [media[0].id], loop: true, photoSeconds: 5 });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /bllokon këtë PC|blocking this PC/, `mesazh i qartë, jo "402 Invalid Args": ${r.data.error}`);
+  r = await local.get('/api/tvs');
+  assert.equal(r.data.tvs.find((x) => x.id === sigId).playback.errorKey, 'tv_blocked');
+  await sigCtl(false);
+  r = await local.post(`/api/tvs/${sigId}/check`);
+  assert.equal(r.data.result, 'ok', r.data.details);
+  assert.equal(r.data.mode, 'simple', 'metadata me profil DLNA refuzohet, e thjeshta pranohet');
+  r = await local.post(`/api/tvs/${sigId}/play`, { mediaIds: [media[0].id], loop: true, photoSeconds: 5 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const sigState = await until(async () => { const x = await sigCtl(false); return x.state === 'PLAYING' && x; }, 10000, 'signage plays');
+  assert.match(sigState.meta, /http-get:\*:image\/jpeg:\*/);
+  assert.doesNotMatch(sigState.meta, /DLNA\.ORG_PN|size=/);
+  // Header-i i medias: mime i vërtetë, JPEG_LRG vetëm për JPEG.
+  r = await fetch(`${L}/media/${encodeURIComponent(media[0].file)}`, { method: 'HEAD' });
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.match(r.headers.get('contentfeatures.dlna.org'), /^DLNA\.ORG_PN=JPEG_LRG;/);
+
+  step('fshirja e të gjitha mediave të një playlist-e ndal luajtjen (pa cikël të pafund)');
+  const del = new FormData();
+  del.append('files', new Blob([png], { type: 'image/png' }), 'per-fshirje.png');
+  r = await local.post('/api/media', del);
+  const delId = r.data.added[0].id;
+  await until(async () => (await local.get('/api/media')).data.find((x) => x.id === delId)?.status === 'ready', 20000, 'delete media ready');
+  r = await local.post(`/api/tvs/${sigId}/play`, { mediaIds: [delId], loop: true, photoSeconds: 3 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  r = await local.req('DELETE', `/api/media/${delId}`);
+  assert.equal(r.status, 200);
+  await until(async () => !(await local.get('/api/tvs')).data.tvs.find((x) => x.id === sigId).playback, 5000, 'playback stopped');
+  await sleep(4000);
+  r = await local.get('/api/tvs');
+  assert.equal(r.status, 200, 'programi punon ende');
+  assert.equal(r.data.tvs.find((x) => x.id === sigId).playback, null);
+  r = await local.req('DELETE', `/api/tvs/${sigId}`);
+
   step('TV me Google Cast (TCL/Chromecast): shtohet, luan, volumi');
   const castState = async () => (await fetch('http://127.0.0.1:19010/')).json();
   r = await local.post('/api/tvs/manual', { address: 'cast://127.0.0.1:19009' });
@@ -165,7 +219,7 @@ const step = (m) => console.log(`▶ ${m}`);
   assert.equal((await shop.post('/api/shutdown')).status, 403);
   assert.equal((await shop.get('/api/hub')).status, 403);
   r = await local.get('/api/hub', { headers: { 'x-mh-agent': 'fake' } });
-  assert.equal(r.status, 403, 'header i rremë nuk e bën kërkesën lokale');
+  assert.ok([401, 403].includes(r.status), 'header i rremë nuk e bën kërkesën lokale');
   assert.equal((await shop.get('/login.html')).headers.get('location'), '/hub/login');
 
   step('admini sheh statusin dhe hap panelin e lokalit');
@@ -181,6 +235,81 @@ const step = (m) => console.log(`▶ ${m}`);
   assert.ok(r.data.tvs.some((x) => x.id === tvId));
   r = await admin.get('/hub/api/me');
   assert.equal(r.data.location.name, 'Bar Test'); assert.equal(r.data.location.online, true);
+
+  step('përditësimi: admini publikon versionin, PC-ja e shkarkon dhe e verifikon');
+  const raw = (url, buf) => fetch(C + url, { method: 'POST', headers: { cookie: Object.entries(admin.cookies).map(([k, v]) => `${k}=${v}`).join('; '), 'content-type': 'application/octet-stream' }, body: buf });
+  r = await raw('/hub/api/admin/update?version=1.0.0', Buffer.from('nuk-eshte-exe'));
+  assert.equal((await r.json()).error, 'not_installer');
+  const fakeExe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(300000, 3)]);
+  // Pa nënshkrim, me nënshkrim të një skedari tjetër ose të një versioni tjetër → refuzohet.
+  r = await raw('/hub/api/admin/update?filename=HegartMediaHub-Setup-99.0.0.exe', fakeExe);
+  assert.equal((await r.json()).error, 'bad_signature', 'pa nënshkrim refuzohet');
+  const otherSig = signing.sign('99.0.0', sha(Buffer.from('tjeter')), SIGN_KEY);
+  r = await raw(`/hub/api/admin/update?filename=HegartMediaHub-Setup-99.0.0.exe&sig=${encodeURIComponent(otherSig)}`, fakeExe);
+  assert.equal((await r.json()).error, 'bad_signature', 'nënshkrimi i një skedari tjetër refuzohet');
+  const sig98 = signing.sign('98.0.0', sha(fakeExe), SIGN_KEY);
+  r = await raw(`/hub/api/admin/update?filename=HegartMediaHub-Setup-99.0.0.exe&sig=${encodeURIComponent(sig98)}`, fakeExe);
+  assert.equal((await r.json()).error, 'bad_signature', 'nënshkrimi i një versioni tjetër refuzohet');
+  // Një çelës tjetër (p.sh. i një sulmuesi) refuzohet edhe nga PC-ja.
+  const evil = crypto.generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' });
+  assert.equal(signing.verify('99.0.0', sha(fakeExe), signing.sign('99.0.0', sha(fakeExe), evil)), false, 'çelës i huaj');
+  const goodSig = signing.sign('99.0.0', sha(fakeExe), SIGN_KEY);
+  r = await raw(`/hub/api/admin/update?filename=HegartMediaHub-Setup-99.0.0.exe&sig=${encodeURIComponent(goodSig)}`, fakeExe);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).update.version, '99.0.0');
+  assert.equal((await fetch(`${C}/hub/api/agent/update/file`)).status, 401, 'instaluesi s\'shkarkohet pa token');
+  r = await until(async () => {
+    const u = (await local.get('/api/update')).data;
+    return u.latest?.version === '99.0.0' && u.state === 'ready' && u;
+  }, 15000, 'update downloaded');
+  const dl = fs.readFileSync(path.join(TMP, 'local', 'update', 'HegartMediaHub-Setup-99.0.0.exe'));
+  assert.ok(dl.equals(fakeExe), 'instaluesi i shkarkuar është identik');
+  await until(async () => {
+    const l = (await admin.get('/hub/api/admin/locations')).data.find((x) => x.id === locId);
+    return l.update?.state === 'ready';
+  }, 10000, 'admin sees update state');
+  assert.equal((await shop.post('/api/update/install')).status, 403, 'instalimi s\'niset nga larg përmes panelit');
+
+  step('paneli lokal: nga rrjeti vetëm me fjalëkalim; faqet e huaja refuzohen');
+  const lanIp = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal)?.address;
+  if (lanIp) {
+    const LAN = `http://${lanIp}:18080`;
+    assert.equal((await fetch(`${LAN}/api/tvs`)).status, 401, 'pa fjalëkalim: rrjeti s\'hyn');
+    assert.equal((await fetch(`${LAN}/`, { redirect: 'manual' })).headers.get('location'), '/login.html');
+    assert.equal((await fetch(`${LAN}/media/x.jpg`)).status === 401, false, 'TV-të marrin ende /media/');
+    r = await fetch(`${LAN}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: '' }) });
+    assert.match((await r.json()).error, /fjalëkalim|password/i, 'hyrja pa fjalëkalim të vendosur refuzohet');
+    assert.equal((await (await fetch(`${LAN}/api/login-info`)).json()).hasPassword, false);
+    r = await local.post('/api/settings/password', { password: 'panel-pass-1' });
+    assert.equal(r.status, 200);
+    r = await fetch(`${LAN}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'panel-pass-1' }) });
+    assert.equal(r.status, 200, 'me fjalëkalim rrjeti hyn');
+    const ck = r.headers.get('set-cookie').split(';')[0];
+    assert.equal((await fetch(`${LAN}/api/tvs`, { headers: { cookie: ck } })).status, 200);
+    r = await local.post('/api/settings/password', { password: '' });
+    assert.equal((await fetch(`${LAN}/api/tvs`, { headers: { cookie: ck } })).status, 401, 'pa fjalëkalim cookie-t e vjetra s\'vlejnë');
+  } else console.log('   (s\'ka IP LAN — kapërcehet pjesa e rrjetit)');
+  // DNS rebinding: Host i huaj nga vetë PC-ja → 403.
+  const hostStatus = await new Promise((res, rej) => http.get({ host: '127.0.0.1', port: 18080, path: '/api/tvs', headers: { host: 'evil.example:18080' } }, (x) => { x.resume(); res(x.statusCode); }).on('error', rej));
+  assert.equal(hostStatus, 403, 'Host i huaj refuzohet');
+  r = await fetch(`${L}/api/tvs/scan`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(r.status, 403, 'POST nga një faqe e huaj refuzohet');
+  r = await fetch(`${L}/api/tvs`, { headers: { origin: 'https://evil.example' } });
+  assert.equal(r.status, 200, 'GET-i i thjeshtë s\'preket');
+
+  step('përmbajtja qendrore: admini dërgon foto te lokali, PC-ja e shton te biblioteka');
+  r = await raw('/hub/api/admin/content?filename=skript.js', Buffer.from('x'));
+  assert.equal((await r.json()).error, 'unsupported_file');
+  r = await raw(`/hub/api/admin/content?filename=${encodeURIComponent('Menuja e drekës.png')}`, png);
+  const item = await r.json();
+  assert.ok(item.id, JSON.stringify(item));
+  assert.equal((await fetch(`${C}/hub/api/agent/content/${item.id}`)).status, 401);
+  r = await admin.post(`/hub/api/admin/content/${item.id}/send`, { locations: [locId] });
+  assert.equal(r.data.sent, 1);
+  await until(async () => (await local.get('/api/media')).data.some((m) => m.name === 'Menuja e drekës' && m.status === 'ready'), 20000, 'content in library');
+  await until(async () => (await admin.get('/hub/api/admin/content')).data.find((c) => c.id === item.id).pendingAt.length === 0, 5000, 'content acked');
+  r = await admin.req('DELETE', `/hub/api/admin/content/${item.id}`);
+  assert.equal(r.status, 200);
 
   step('ndryshimi i fjalëkalimit nxjerr jashtë sesionet, PC-ja mbetet e lidhur');
   r = await admin.patch(`/hub/api/admin/locations/${locId}`, { password: 'bar-pass-456' });
